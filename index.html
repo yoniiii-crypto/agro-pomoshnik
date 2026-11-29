@@ -868,6 +868,76 @@ function advise(h,z){var NY=nextSeason(),ys=yearsOf(h).filter(function(y){return
   var sc=(PRE[lg]||{})[c.g];if(sc==null)sc=1;if(c2&&c.g=='зерновые')sc=0;if(c2&&(c.g=='пар'||c.g=='бобовые'))sc=3;if(lc.some(function(q){return q.k==c.k})&&!c.per)sc-=2;ok.push({c:c,s:sc})});
  ok.sort(function(a,b){return b.s-a.s});
  return{ny:NY,ly:ly,last:lc.map(function(c){return c.k}).join(', '),c2:c2,good:ok.filter(function(q){return q.s>=2}).slice(0,4).map(function(q){return q.c.k}),no:no,why:c2?'зерновые два года подряд: пар или бобовые восстановят влагу, азот и очистят поле':WHY[lg]||''}}
+/* ===== Склад материалов → расходы поля =====
+   Приход семян, удобрений, средств защиты и топлива записывается на склад (agro_inputs_v1: название, количество, единица, сумма).
+   В записи дневника можно списать материал со склада: остаток уменьшается, а стоимость по средней цене прихода сразу попадает в затраты записи,
+   то есть в расходы поля и сезона. Списание хранится в самой записи (e.m = {n: название, q: количество}).
+   Код подключается обёртками к готовым функциям, чтобы не менять их. Ключ хранения и общей базы регистрируется после ядра слияния (SYNC-CORE). */
+var MAT_CAT=[['seed','Семена','Тұқым'],['fert','Удобрения','Тыңайтқыштар'],['chem','Средства защиты','Қорғау құралдары'],['fuel','Топливо','Жанармай'],['other','Другое','Басқа']],MAT_U=['т','кг','л','шт'];
+function matIn(){var v=lsJ('agro_inputs_v1',null,[]);return Array.isArray(v)?v.filter(function(x){return x&&x.n&&+x.q>0}):[]}
+function matSave(L){try{localStorage.setItem(FK('agro_inputs_v1'),JSON.stringify(L))}catch(e){toast(T('Не удалось сохранить: память браузера заполнена.','Сақталмады: браузер жады толы.'))}}
+function matKey(n){return String(n||'').trim().toLowerCase()}
+/* остатки: приход − списания в записях дневника; средняя цена — по всем приходам материала */
+function matStock(){var S={};matIn().forEach(function(x){var k=matKey(x.n),o=S[k]=S[k]||{n:x.n,u:x.u||'',cat:x.cat||'other',q:0,s:0,used:0,uses:0};o.q+=+x.q;o.s+=+x.s||0;if(x.u)o.u=x.u;if(x.cat)o.cat=x.cat});
+ D.forEach(function(e){if(e&&e.m&&e.m.n&&+e.m.q>0){var k=matKey(e.m.n),o=S[k]=S[k]||{n:e.m.n,u:'',cat:'other',q:0,s:0,used:0,uses:0};o.used+=+e.m.q;o.uses++}});
+ return Object.keys(S).map(function(k){var o=S[k];o.avg=o.q?o.s/o.q:0;o.left=o.q-o.used;return o}).sort(function(a,b){return MAT_CAT.findIndex(function(c){return c[0]==a.cat})-MAT_CAT.findIndex(function(c){return c[0]==b.cat})||(a.n<b.n?-1:1)})}
+function matOf(n){var k=matKey(n);return matStock().filter(function(o){return matKey(o.n)==k})[0]||null}
+function qn(v){return Math.abs(v)>=100?fmt(v):num(Math.round(v*100)/100)}
+/* «Поля» → «Склад»: панель «Материалы» под складом зерна */
+function renderMat(){var st=$('lStock');if(!st)return;var el=$('lMat');if(!el){el=document.createElement('section');el.className='panel';el.id='lMat';st.parentNode.insertBefore(el,st.nextSibling)}
+ el.classList.toggle('kh',LSEG!='s');var L=matStock(),ro=syncRO(),val=L.reduce(function(a,o){return a+Math.max(0,o.left)*o.avg},0);
+ var h='<div class=hd><h2>'+T('Материалы','Материалдар')+'</h2></div><p class=meta>'+T('Семена, удобрения, средства защиты и топливо. Списывайте их в записи дневника: стоимость по средней цене прихода сама попадёт в расходы поля.','Тұқым, тыңайтқыш, қорғау құралдары мен жанармай. Оларды күнделік жазбасында есептен шығарыңыз: орташа баға бойынша құны алқап шығынына өзі түседі.')+'</p>';
+ if(L.length)h+='<div class=kpis style="margin-top:12px"><div class=kpi><div class=kl>'+T('На складе','Қоймада')+'</div><div class=kv>'+mny(val)+'</div><div class=ks>'+T('по средней цене прихода','кіріс орташа бағасымен')+'</div></div><div class=kpi><div class=kl>'+T('Позиций','Позиция')+'</div><div class=kv>'+L.length+'</div><div class=ks>'+T('списано в записи: ','жазбаларға шығарылды: ')+L.reduce(function(a,o){return a+o.uses},0)+'</div></div></div>'
+  +MAT_CAT.map(function(c){var G=L.filter(function(o){return o.cat==c[0]});if(!G.length)return'';return'<p class=grp>'+T(c[1],c[2])+'</p>'+G.map(function(o){var w=o.q>0?Math.max(0,Math.min(100,o.used/o.q*100)):100;
+   return'<div class=tk style="display:block"><div style="display:flex;justify-content:space-between;gap:10px"><b>'+esc(o.n)+'</b><b style="white-space:nowrap'+(o.left<-1e-6?';color:var(--r)':'')+'">'+T('осталось ','қалды ')+qn(o.left)+' '+esc(o.u)+'</b></div>'
+    +'<div class=meta>'+T('приход ','кіріс ')+qn(o.q)+' '+esc(o.u)+(o.used?' · '+T('списано ','шығарылды ')+qn(o.used)+' '+esc(o.u):'')+(o.avg?' · '+fmt(o.avg)+' ₸/'+esc(o.u):'')+'</div><div class=stb role=img aria-label="'+T('списано ','шығарылды ')+Math.round(w)+' %"><i style="width:'+w+'%"></i></div>'
+    +(o.left<-1e-6?'<div class=meta style="color:var(--r)">'+T('Списано больше, чем пришло: запишите приход.','Кіргеннен көп шығарылды: кірісті жазыңыз.')+'</div>':'')+'</div>'}).join('')}).join('');
+ else h+='<p class=meta>'+T('Пока пусто. Запишите первый приход: что купили, сколько и за какую сумму.','Әзірге бос. Алғашқы кірісті жазыңыз: не сатып алдыңыз, қанша және қандай сомаға.')+'</p>';
+ if(!ro)h+='<p class=grp>'+T('Записать приход','Кірісті жазу')+'</p><label for=mtN>'+T('Материал','Материал')+'</label><input id=mtN list=mtList maxlength=60 placeholder="'+T('Например: Аммофос 12:52','Мысалы: Аммофос 12:52')+'"><datalist id=mtList>'+L.map(function(o){return'<option value="'+esc(o.n)+'">'}).join('')+'</datalist>'
+  +'<div class=two><div><label for=mtC>'+T('Вид','Түрі')+'</label><select id=mtC>'+MAT_CAT.map(function(c){return'<option value='+c[0]+'>'+T(c[1],c[2])+'</option>'}).join('')+'</select></div><div><label for=mtD>'+T('Дата','Күні')+'</label><input id=mtD type=date value="'+today()+'"></div></div>'
+  +'<div class=two><div><label for=mtQ>'+T('Количество','Саны')+'</label><input id=mtQ type=number min=0 step=0.01 inputmode=decimal></div><div><label for=mtU>'+T('Единица','Өлшем')+'</label><select id=mtU>'+MAT_U.map(function(u){return'<option>'+u+'</option>'}).join('')+'</select></div></div>'
+  +'<label for=mtS>'+T('Сумма, ₸','Сома, ₸')+'</label><input id=mtS type=number min=0 step=1 inputmode=numeric><div class=row><button class="btn main" id=mtAdd>'+T('Записать приход','Кірісті жазу')+'</button></div>';
+ var M=matIn().sort(function(a,b){return a.d<b.d?1:a.d>b.d?-1:0});
+ if(M.length)h+='<details><summary>'+T('Приходы','Кірістер')+' · '+M.length+'</summary>'+M.map(function(x){return'<div class=tk><div style="flex:1;min-width:0"><b>'+esc(x.n)+' · '+qn(+x.q)+' '+esc(x.u||'')+'</b><div class=meta>'+dmy(x.d)+(x.s?' · '+mny(+x.s):'')+(x.by?' · '+esc(x.by):'')+'</div></div>'+(ro?'':'<button class=sm data-mtd="'+esc(x.id)+'">'+T('Удалить','Жою')+'</button>')+'</div>'}).join('')+'</details>';
+ el.innerHTML=h;
+ if($('mtN'))$('mtN').onchange=function(){var o=matOf($('mtN').value);if(o){$('mtC').value=o.cat;if(o.u)$('mtU').value=o.u}};
+ if($('mtAdd'))$('mtAdd').onclick=function(){var n=$('mtN').value.trim().slice(0,60),q=+$('mtQ').value,s=+$('mtS').value;
+  if(!n){toast(T('Впишите название материала.','Материал атауын жазыңыз.'));$('mtN').focus();return}if(!(q>0)){toast(T('Впишите количество.','Санын жазыңыз.'));$('mtQ').focus();return}if(!(s>=0)||$('mtS').value===''){toast(T('Впишите сумму прихода: по ней считается стоимость списания.','Кіріс сомасын жазыңыз: шығару құны соған қарай есептеледі.'));$('mtS').focus();return}
+  var o=matOf(n);if(o)n=o.n;var x={id:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),n:n,cat:$('mtC').value,u:$('mtU').value,q:Math.round(q*1000)/1000,s:Math.round(s),d:$('mtD').value||today()};var me=syncMe();if(me&&farmShared())x.by=me;
+  var L2=lsJ('agro_inputs_v1',null,[]);if(!Array.isArray(L2))L2=[];L2.push(x);matSave(L2);renderMat();toast(T('Приход записан: ','Кіріс жазылды: ')+n+', '+qn(x.q)+' '+x.u)};
+ Array.prototype.forEach.call(el.querySelectorAll('[data-mtd]'),function(b){b.onclick=function(){var L2=lsJ('agro_inputs_v1',null,[]),x=L2.filter(function(q){return q&&q.id==b.dataset.mtd})[0];if(!x)return;matSave(L2.filter(function(q){return q!==x}));renderMat();
+  toast(T('Приход удалён.','Кіріс жойылды.'),T('Вернуть','Қайтару'),function(){var L3=lsJ('agro_inputs_v1',null,[]);L3.push(x);matSave(L3);renderMat()})}})}
+/* форма записи: «Со склада» — материал и количество; стоимость подставляется в «Затраты» */
+var MAT_AUTO=null;/* сумма, которую подставили сами: её можно пересчитать, а вписанную вручную — нет */
+function matFormSync(){var w=$('dMtW');if(!w)return;var op=$('dOp').value,on=op!='Уборка'&&op!='Осмотр поля';w.classList.toggle('hidden',!on);if(!on)return;
+ var L=matStock();$('dMtList').innerHTML=L.map(function(o){return'<option value="'+esc(o.n)+'">'+esc(T('осталось ','қалды ')+qn(o.left)+' '+o.u)+'</option>'}).join('');
+ var o=matOf($('dMtN').value),q=+$('dMtQ').value,hint='';$('dMtU').textContent=o&&o.u?o.u:'';
+ if(o&&q>0){var ed=EDIT!=null?D.filter(function(x){return x.id==EDIT})[0]:null,back=ed&&ed.m&&matKey(ed.m.n)==matKey(o.n)?+ed.m.q:0,left=o.left+back,sum=Math.round(q*o.avg);
+  hint=(o.avg?T('по средней цене ','орташа баға ')+fmt(o.avg)+' ₸/'+o.u+' = '+fmt(sum)+' ₸':T('у прихода нет суммы: стоимость не подставлена','кірістің сомасы жоқ: құны қойылмады'))+(q>left+1e-6?'. '+T('На складе только ','Қоймада тек ')+qn(left)+' '+o.u:'');
+  if(o.avg&&($('dCost').value===''||(MAT_AUTO!=null&&+$('dCost').value==MAT_AUTO))){$('dCost').value=sum;MAT_AUTO=sum}}
+ else if(o)hint=T('На складе ','Қоймада ')+qn(o.left)+' '+o.u+(o.avg?', '+fmt(o.avg)+' ₸/'+o.u:'');else if($('dMtN').value.trim())hint=T('Такого материала на складе нет: запишите приход в «Поля» → «Склад».','Мұндай материал қоймада жоқ: кірісті «Алқаптар» → «Қойма» бөлімінде жазыңыз.');
+ $('dMtH').textContent=hint}
+(function(){var c=$('dCost');if(!c)return;var w=document.createElement('div');w.id='dMtW';w.className='hidden';
+ w.innerHTML='<p class=lbl>'+T('Со склада (необязательно)','Қоймадан (міндетті емес)')+'</p><div class=two><div><label for=dMtN>'+T('Материал','Материал')+'</label><input id=dMtN list=dMtList maxlength=60><datalist id=dMtList></datalist></div><div><label for=dMtQ>'+T('Сколько','Қанша')+' <span id=dMtU></span></label><input id=dMtQ type=number min=0 step=0.01 inputmode=decimal></div></div><p class=note id=dMtH aria-live=polite></p>';
+ c.parentNode.insertBefore(w,c.nextSibling);
+ $('dMtN').addEventListener('input',matFormSync);$('dMtQ').addEventListener('input',matFormSync);$('dCost').addEventListener('input',function(){MAT_AUTO=null});
+ var ot=opToggle;opToggle=function(){ot.apply(this,arguments);matFormSync()};$('dOp').addEventListener('change',matFormSync);
+ var os=openSheet;openSheet=function(mode){var e=mode=='edit'&&EDIT!=null?D.filter(function(q){return q.id==EDIT})[0]:null;$('dMtN').value=e&&e.m?e.m.n:'';$('dMtQ').value=e&&e.m?e.m.q:'';MAT_AUTO=null;var r=os.apply(this,arguments);matFormSync();return r};
+ /* сохранение: до штатного обработчика проверяем материал, после — записываем списание в новую или исправленную запись */
+ var P=null,add=$('dAdd');
+ add.addEventListener('click',function(ev){P=null;var n=$('dMtN').value.trim(),q=$('dMtQ').value,op=$('dOp').value,on=op!='Уборка'&&op!='Осмотр поля';
+  if(!on||(!n&&q==='')){P={ed:EDIT,n:D.length,m:null};return}
+  if(!n){ev.stopImmediatePropagation();dErr(T('Выберите материал со склада.','Қоймадан материалды таңдаңыз.'),'dMtN');return}
+  if(!(+q>0)){ev.stopImmediatePropagation();dErr(T('Впишите, сколько списать со склада.','Қоймадан қанша шығаруды жазыңыз.'),'dMtQ');return}
+  var o=matOf(n);if(!o){ev.stopImmediatePropagation();dErr(T('Такого материала на складе нет: сначала запишите приход в «Поля» → «Склад».','Мұндай материал қоймада жоқ: алдымен кірісті жазыңыз.'),'dMtN');return}
+  P={ed:EDIT,n:D.length,m:{n:o.n,q:Math.round(+q*1000)/1000}}},true);
+ add.addEventListener('click',function(){var p=P;P=null;if(!p)return;var e=null;if(p.ed!=null&&EDIT==null)e=D.filter(function(q){return q.id==p.ed})[0];else if(p.ed==null&&D.length>p.n)e=D[D.length-1];if(!e)return;
+  var ch=false;if(p.m&&JSON.stringify(e.m)!==JSON.stringify(p.m)){e.m=p.m;ch=true}else if(!p.m&&'m' in e){delete e.m;ch=true}$('dMtN').value='';$('dMtQ').value='';MAT_AUTO=null;if(ch){save();refreshData()}});
+ var er=entryRow;entryRow=function(e){var h=er.apply(this,arguments);if(!e||!e.m||!e.m.n)return h;var o=matOf(e.m.n),i=h.indexOf('<div class=meta>'),j=i<0?-1:h.indexOf('</div>',i);if(j<0)return h;
+  return h.slice(0,j+6)+'<div class=en>'+T('Со склада: ','Қоймадан: ')+esc(e.m.n)+' '+qn(+e.m.q)+(o&&o.u?' '+esc(o.u):'')+'</div>'+h.slice(j+6)};
+ var ss=renderStock;renderStock=function(){ss.apply(this,arguments);renderMat()};
+ var ls=lSeg;lSeg=function(){ls.apply(this,arguments);var x=$('lMat');if(x)x.classList.toggle('kh',LSEG!='s')}})();
+
 /* Склад: собрано по записям уборки за сезон − продано − свои нужды = осталось; средняя цена и выручка по продажам */
 var STY=null;
 function tn(v){return Math.abs(v)>=100?fmt(v):rd(v,1)}
@@ -2399,6 +2469,8 @@ function syncFmt(c){return String(c).replace(/(.{4})(?=.)/g,'$1-')}
 /* SYNC-CORE-END */
 /* Связь общей базы с приложением: шифрование, обмен с сервером, обновление экрана */
 var SYNC={cap:null,capP:null,busy:null,chain:null,seen:null,seenN:'',due:0,last:0,init:0,redraw:false};
+/* склад материалов (см. «Склад материалов → расходы поля»): список приходов с id */
+SCOPED.push('agro_inputs_v1');SYNC_LISTS.push('agro_inputs_v1');SYNC_KEYS.push('agro_inputs_v1');
 function syncMetaKey(fid){return FK('agro_sync_v1',fid)}
 function syncMeta(fid){try{var m=JSON.parse(localStorage.getItem(syncMetaKey(fid))||'null');return m&&m.code&&m.id?m:null}catch(e){return null}}
 /* Команда общего хозяйства: имя этого телефона ставится у новых записей и задач, чтобы коллеги видели, кто что записал */
