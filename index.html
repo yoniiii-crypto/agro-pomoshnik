@@ -1404,7 +1404,7 @@ function renderFieldAttn(){var cards=$('lCards');if(!cards)return;var el=$('lAtt
 (function(){var rc=renderFieldCards;renderFieldCards=function(){rc.apply(this,arguments);renderFieldAttn()};
  var ls=lSeg;lSeg=function(){ls.apply(this,arguments);var x=$('lAtt');if(x)x.classList.toggle('kh',LSEG!='f')};
  var rh=renderHome;renderHome=function(){rh.apply(this,arguments);var el=$('hAtt'),n=fieldsList().length;if(!el||!n)return;var R=fieldAttn();if(!R.length)return;
-  var p=document.createElement('button');p.className='lnk';p.id='hAttF';p.style.cssText='display:block;text-align:left;padding:8px 0 0;min-height:0';
+  var p=document.createElement('button');p.className='lnk';p.id='hAttF';p.style.cssText='display:block;text-align:left;padding:8px 0 0;min-height:0;white-space:normal';
   p.textContent=T('Полей, требующих внимания: '+R.length+' из '+n+' →','Назар аударатын алқаптар: '+n+' ішінен '+R.length+' →');p.onclick=function(){LSEG='f';tab('L')};el.appendChild(p)}})();
 
 /* ===== Сезонные итоги хозяйства ===== */
