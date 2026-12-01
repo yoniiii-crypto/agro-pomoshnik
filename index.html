@@ -2994,6 +2994,40 @@ setLang(LANG);
 renderFarmBar();
 /* Установка на телефон и офлайн-режим: работают, когда страница выложена на сайт вместе с sw.js и manifest.webmanifest */
 if(/^https?:/.test(location.protocol)&&!ART){var ml=document.createElement('link');ml.rel='manifest';ml.href='manifest.webmanifest';document.head.appendChild(ml);if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(function(){})}
+/* Связь, установка и обновление (вне режима артефакта): полоска «Нет интернета», карточка «Установить на телефон», сообщение о новой версии */
+(function(){if(ART)return;
+ var cs=document.createElement('style');cs.textContent='.netB{position:fixed;left:0;right:0;top:0;z-index:40;padding:calc(6px + env(safe-area-inset-top,0px)) 16px 6px;font:600 13px/1.3 var(--font);text-align:center;color:#fff;background:#5C5C61;transition:transform .25s}.netB.on{background:var(--g)}.netB.hidden{display:block!important;transform:translateY(-110%)}'
+  +'.insC{position:fixed;left:16px;right:16px;bottom:calc(74px + env(safe-area-inset-bottom,0px));z-index:31;max-width:420px;margin:0 auto;background:var(--card);color:var(--ink);border-radius:14px;padding:14px 16px;box-shadow:0 8px 30px rgba(0,0,0,.18),0 0 0 .5px var(--line);font:15px/1.35 var(--font)}.insC b{display:block;margin-bottom:4px}.insC .row{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}.insC button{font:600 15px var(--font);min-height:44px;padding:0 14px;border-radius:10px;border:0;cursor:pointer;background:var(--fill);color:var(--ink)}.insC button.pr{background:var(--accent);color:var(--on)}'
+  +'@media (prefers-reduced-motion:reduce){.netB{transition:none}}@media print{.netB,.insC{display:none!important}}';
+ document.head.appendChild(cs);
+ /* 1. Полоска связи: без сети фермер сразу видит, что записи остаются в телефоне */
+ var nb=document.createElement('div');nb.id='netB';nb.className='netB hidden';nb.setAttribute('role','status');nb.setAttribute('aria-live','polite');document.body.appendChild(nb);
+ function net(){clearTimeout(net.h);if(navigator.onLine===false){nb.className='netB';nb.textContent=T('Нет интернета. Записи сохраняются в телефоне и не пропадут.','Интернет жоқ. Жазбалар телефонда сақталады, жоғалмайды.');net.off=true}
+  else if(net.off){net.off=false;nb.className='netB on';nb.textContent=T('Интернет снова есть','Интернет қайта қосылды');net.h=setTimeout(function(){nb.className='netB on hidden'},2500)}}
+ window.addEventListener('offline',net);window.addEventListener('online',net);net();
+ /* 2. Установка: карточка появляется, когда хозяйство уже ведут (от 3 записей), и не чаще раза в 30 дней после «Не сейчас» */
+ var DAY=864e5,KEY='agro_install_v1',dp=null;
+ function standalone(){try{return(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true}catch(e){return false}}
+ function snoozed(){try{var v=+localStorage.getItem(KEY)||0;return v<0||Date.now()-v<30*DAY}catch(e){return true}}
+ function ios(){var u=navigator.userAgent||'';return/iPhone|iPad|iPod/.test(u)&&/Safari/.test(u)&&!/CriOS|FxiOS|EdgiOS/.test(u)}
+ function hideC(){var c=$('insC');if(c)c.remove()}
+ function card(){if($('insC')||standalone()||snoozed()||!D.length||D.length<3||FARMS.cur=='demo')return;
+  var c=document.createElement('div');c.id='insC';c.className='insC';c.setAttribute('role','dialog');c.setAttribute('aria-label',T('Установить Alqap','Alqap орнату'));
+  c.innerHTML='<b>'+esc(T('Установите Alqap на телефон','Alqap-ты телефонға орнатыңыз'))+'</b><span class=meta>'+esc(dp?T('Значок на главном экране: открывается в один тап и работает в поле без интернета.','Басты экрандағы белгіше: бір рет басып ашылады, далада интернетсіз жұмыс істейді.')
+   :T('Нажмите «Поделиться» внизу Safari, затем «На экран Домой». Приложение будет открываться в один тап и работать без интернета.','Safari төменгі жағындағы «Бөлісу», содан кейін «Басты экранға» басыңыз. Қолданба бір рет басып ашылады, интернетсіз жұмыс істейді.'))+'</span>'
+   +'<div class=row><button id=insL>'+esc(T('Не сейчас','Кейін'))+'</button>'+(dp?'<button id=insY class=pr>'+esc(T('Установить','Орнату'))+'</button>':'<button id=insY class=pr>'+esc(T('Понятно','Түсінікті'))+'</button>')+'</div>';
+  document.body.appendChild(c);
+  $('insL').onclick=function(){try{localStorage.setItem(KEY,String(Date.now()))}catch(e){}hideC()};
+  $('insY').onclick=function(){if(!dp){try{localStorage.setItem(KEY,'-1')}catch(e){}hideC();return}var p=dp;dp=null;hideC();p.prompt();(p.userChoice||Promise.resolve({})).then(function(r){if(r&&r.outcome=='dismissed')try{localStorage.setItem(KEY,String(Date.now()))}catch(e){}}).catch(function(){})}}
+ window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();dp=e;setTimeout(card,1500)});
+ window.addEventListener('appinstalled',function(){dp=null;hideC();try{localStorage.setItem(KEY,'-1')}catch(e){}toast(T('Alqap установлен: значок на главном экране.','Alqap орнатылды: белгіше басты экранда.'))});
+ if(ios())setTimeout(card,4000);
+ window.installCard=card;
+ /* 3. Новая версия: если сайт обновился, пока приложение открыто, предлагаем перезапустить (данные в телефоне не трогаются) */
+ if('serviceWorker' in navigator&&navigator.serviceWorker.controller){var rl=false;navigator.serviceWorker.addEventListener('controllerchange',function(){if(rl)return;rl=true;
+  var busy=function(){var a=document.activeElement;return a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.value};
+  toast(T('Вышла новая версия Alqap','Alqap-тың жаңа нұсқасы шықты'),T('Обновить','Жаңарту'),function(){if(busy()&&!confirm(T('Несохранённый ввод пропадёт. Обновить?','Сақталмаған мәтін жоғалады. Жаңарту керек пе?')))return;location.reload()})})}
+})();
 $('dChips').innerHTML=OPS.map(function(o){return'<button type=button class=chip data-op="'+o+'" aria-pressed=false>'+opName(o)+'</button>'}).join('');
 Array.prototype.forEach.call($('dChips').querySelectorAll('.chip'),function(b){b.onclick=function(){$('dOp').value=b.dataset.op;opToggle()}});chipsSync();
 bindAutoWx();
