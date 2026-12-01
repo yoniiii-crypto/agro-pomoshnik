@@ -1426,6 +1426,35 @@ function fmtCu(n){var a=Math.abs(n),s=n<0?'−':'';if(a>=1e9)return s+num((a/1e9
 function fmtC(n){var a=Math.abs(n),s=n<0?'−':'';if(a>=1e9)return s+num((a/1e9).toFixed(1))+' млрд';if(a>=1e6)return s+num((a/1e6).toFixed(1))+' млн';if(a>=1e4)return s+Math.round(a/1e3)+' тыс.';return s+fmt(a)}
 function sgn(n){return(n<0?'−':n>0?'+':'')+fmt(Math.abs(n))}
 
+/* ===== «Мои поля»: какие поля требуют внимания и почему =====
+   Сводка над карточками полей: важные замечания проверки, просроченные задачи по полю и посевы, которые давно не осматривали.
+   Подключается обёрткой к готовым функциям, чтобы не менять их код. */
+var FA_IDLE=14;/* дней без записей по посеву в разгар сезона, после которых поле стоит осмотреть */
+function fieldAttn(){var fs=fieldsList(),L=runChecks(ctxOf()),td=today(),mo=new Date().getMonth()+1,Y=new Date().getFullYear(),R=[];
+ fs.forEach(function(f){var w=fieldWarn(f,L),r=w.filter(function(q){return q.s=='r'}),y=w.filter(function(q){return q.s!='r'}),why=[],lvl=0;
+  r.forEach(function(q){why.push(q.t)});if(r.length)lvl=2;
+  var od=TK.filter(function(t){return t&&!t.done&&t.f==f&&t.d&&t.d<td});
+  if(od.length){why.push(T('просрочено задач: ','мерзімі өткен тапсырма: ')+od.length+' ('+od.slice(0,2).map(function(t){return t.n}).join('; ')+')');lvl=Math.max(lvl,2)}
+  /* посев этого года без уборки и без записей две недели в мае–сентябре */
+  var es=D.filter(function(e){return e.f==f&&e.d}),sw=es.filter(function(e){return e.o=='Сев или посадка'&&cropYear(e)==Y}),hv=es.some(function(e){return e.o=='Уборка'&&cropYear(e)==Y});
+  if(sw.length&&!hv&&mo>=5&&mo<=9){var last=es.reduce(function(m,e){return e.d>m?e.d:m},''),days=Math.floor((new Date(td)-new Date(last))/864e5);
+   if(days>=FA_IDLE){why.push(T('нет записей '+days+' дн.: пора осмотреть посев',days+' күн жазба жоқ: егісті қарау керек'));lvl=Math.max(lvl,1)}}
+  if(y.length){why.push(T('замечаний для проверки: ','тексеруге ескерту: ')+y.length);lvl=Math.max(lvl,1)}
+  if(lvl)R.push({f:f,lvl:lvl,why:why})});
+ return R.sort(function(a,b){return b.lvl-a.lvl||(a.f<b.f?-1:1)})}
+function renderFieldAttn(){var cards=$('lCards');if(!cards)return;var el=$('lAtt');if(!el){el=document.createElement('section');el.className='panel';el.id='lAtt';cards.parentNode.insertBefore(el,cards)}
+ var fs=fieldsList();el.classList.toggle('hidden',!fs.length);if(!fs.length){el.innerHTML='';return}
+ var R=fieldAttn(),hd='<div class=hd><h2>'+T('Мои поля','Менің алқаптарым')+'</h2></div>';
+ el.innerHTML=hd+(R.length?'<p class=meta>'+T('Требуют внимания: '+R.length+' из '+fs.length+'. Нажмите на поле, чтобы посмотреть.','Назар аударуды қажет етеді: '+fs.length+' алқаптың '+R.length+'. Көру үшін алқапты басыңыз.')+'</p><div class=list>'
+  +R.map(function(o){return'<button class=cell data-fa="'+esc(o.f)+'"><span class=ct>'+esc(o.f)+'<small>'+o.why.slice(0,3).map(esc).join('<br>')+'</small></span><span class=badge'+(o.lvl<2?' style="background:var(--yF)"':'')+'>'+(o.lvl>1?'!':'?')+'</span><span class=chev></span></button>'}).join('')+'</div>'
+  :'<p class=meta>'+(fs.length==1?T('Поле в порядке','Алқап тәртіпте'):T('Все '+plur(fs.length,'поле','поля','полей')+' в порядке','Барлық '+fs.length+' алқап тәртіпте'))+T(': важных замечаний и просроченных задач нет.',': маңызды ескерту мен мерзімі өткен тапсырма жоқ.')+'</p>');
+ Array.prototype.forEach.call(el.querySelectorAll('[data-fa]'),function(b){b.onclick=function(){CURF=b.dataset.fa;tab('G')}})}
+(function(){var rc=renderFieldCards;renderFieldCards=function(){rc.apply(this,arguments);renderFieldAttn()};
+ var ls=lSeg;lSeg=function(){ls.apply(this,arguments);var x=$('lAtt');if(x)x.classList.toggle('kh',LSEG!='f')};
+ var rh=renderHome;renderHome=function(){rh.apply(this,arguments);var el=$('hAtt'),n=fieldsList().length;if(!el||!n)return;var R=fieldAttn();if(!R.length)return;
+  var p=document.createElement('button');p.className='lnk';p.id='hAttF';p.style.cssText='display:block;text-align:left;padding:8px 0 0;min-height:0;white-space:normal';
+  p.textContent=T('Полей, требующих внимания: '+R.length+' из '+n+' →','Назар аударатын алқаптар: '+n+' ішінен '+R.length+' →');p.onclick=function(){LSEG='f';tab('L')};el.appendChild(p)}})();
+
 /* ===== Сезонные итоги хозяйства ===== */
 function farmSeason(){var y=new Date().getFullYear(),ys=seasons(D).map(function(o){return o.y}).filter(function(v){return v<=y});return ys.length?Math.max.apply(null,ys):y}
 function cropArea(SY){var H=hist(D),S={};Object.keys(H).forEach(function(f){var cs=(H[f]||{})[SY];if(!cs||!AR[f])return;cs.forEach(function(c){S[c.k]=(S[c.k]||0)+AR[f]/cs.length})});return Object.keys(S).map(function(k){return{k:k,v:S[k]}}).sort(function(a,b){return b.v-a.v})}
