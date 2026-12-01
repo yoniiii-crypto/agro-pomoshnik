@@ -2650,6 +2650,31 @@ function renderMenu(){var nb=$('mNew');if(nb)nb.onclick=function(){var t=$('mNew
  $('mvDemo').textContent=FARMS.cur=='demo'?'открыто':'';
  var due=Object.keys(SRCS).filter(function(id){return SRCS[id][3]<=today()}).length;$('mvSrc').textContent=due?due+' пора проверить':'';$('mVer').textContent=APPV;var nn=0;['y','r','n','m','pt','f'].forEach(function(k){nn+=Object.keys(NORMS[k]).length});$('mvY').textContent=nn?'своих: '+nn:'';$('mvI').textContent=IV.length?IV.length+' '+(IV.length%10==1&&IV.length%100!=11?'интервью':'интервью'):''}
 
+/* Поиск в «Ещё»: фермер пишет «саранча», «кредит», «сено» — и сразу видит нужный раздел. Ищет по названиям, подписям и словам-подсказкам, в том числе по главным вкладкам */
+(function(){var menu=$('menu');if(!menu)return;
+ var KW={R:'урожай погода сев сроки осадки засуха прогноз риск жауын егіс',C:'ошибки проверка риски нарушения тексеру',W:'сорняк вредитель саранча клещ гербицид инсектицид порог опрыскивание арамшөп зиянкес шегіртке',S:'болезнь пятна ржавчина фото диагноз лист ауру дақ',
+  Z:'калькулятор удобрение азот бак норма высева гектар gps площадь вес заморозки замерзнет мороз үсік есептегіш тыңайтқыш',Y:'норма урожайность возврат культуры севооборот',P:'пастбище скот коровы овцы лошади выпас жайылым мал',F:'корма сено солома силос зимовка азық шөп',
+  rep:'отчет отчёт pdf печать есеп',bank:'банк кредит страховая займ лизинг несие сақтандыру',mSub:'субсидии страхование госпрограмма субсидия',mSrc:'источники закон приказ нормативы',mFarm:'хозяйство команда агроном общая база код синхронизация шаруашылық',
+  planP:'тариф оплата цена подписка',mData:'резервная копия бэкап офлайн интернет перенос телефон ии данные',tour:'обучение помощь как пользоваться',demo:'пример демо',mPilot:'пилот метрики отзыв',I:'интервью гипотезы'};
+ var TB=[['D',T('Дневник','Күнделік'),T('Записи работ, Excel, PDF','Жұмыс жазбалары'),'дневник запись работа затраты excel csv pdf фу-4 голос жазба'],['L',T('Поля','Алқаптар'),T('Поля, севооборот, экономика, склад','Алқаптар, ауыспалы егіс, экономика'),'поле поля севооборот экономика прибыль склад продажи зерно элеватор граница алқап қойма'],
+  ['K',T('План работ','Жұмыс жоспары'),T('Задачи, план на сезон, закупки','Тапсырмалар, маусым, сатып алу'),'план задачи закупки семена удобрения на сезон тапсырма жоспар'],['H',T('Сводка','Жиынтық'),T('Погода, окна для опрыскивания, требует внимания','Ауа райы, бүрку терезелері'),'сводка погода ветер окно опрыскивания сегодня ауа райы']];
+ var norm=function(s){return String(s||'').toLowerCase().replace(/ё/g,'е')};
+ var w=document.createElement('div');w.className='list pad';w.id='msW';w.style.marginBottom='8px';
+ w.innerHTML='<input id="mSearch" type="search" autocomplete="off" enterkeyhint="search"><div id="msX" class="hidden"></div><p id="msNo" class="meta hidden" style="margin:8px 0 0"></p>';
+ menu.insertBefore(w,menu.firstChild);
+ var inp=$('mSearch'),ex=$('msX'),no=$('msNo');
+ var lab=function(){inp.placeholder=T('Поиск: саранча, кредит, сено…','Іздеу: шегіртке, несие, шөп…');inp.setAttribute('aria-label',T('Поиск по разделам','Бөлімдер бойынша іздеу'));no.textContent=T('Ничего не нашлось. Попробуйте другое слово или спросите ИИ в «Что с растением».','Ештеңе табылмады. Басқа сөзбен көріңіз.');if(inp.value)run()};
+ function run(){var q=norm(inp.value).trim(),words=q.split(/\s+/).filter(Boolean),hit=0,has=function(t){return words.every(function(x){return t.indexOf(x)>=0})};
+  Array.prototype.forEach.call(menu.querySelectorAll('.list'),function(l){if(l===w||!l.querySelector('.cell[data-go]'))return;var any=false;
+   Array.prototype.forEach.call(l.querySelectorAll('.cell[data-go]'),function(c){var k=c.dataset.sec||c.dataset.go,ok=!words.length||has(norm(c.textContent+' '+(KW[k]||'')));c.classList.toggle('hidden',!ok);if(ok){any=true;if(words.length)hit++}});
+   l.classList.toggle('hidden',!any);var h=l.previousElementSibling;if(h&&h.classList.contains('sh'))h.classList.toggle('hidden',!any)});
+  var tb=words.length?TB.filter(function(t){return has(norm(t[1]+' '+t[2]+' '+t[3]))}):[];hit+=tb.length;
+  ex.innerHTML=tb.map(function(t){return'<button class="cell" data-mst="'+t[0]+'"><span class="ct"><span>'+esc(t[1])+'</span><small>'+esc(t[2])+'</small></span><span class="chev"></span></button>'}).join('');
+  ex.classList.toggle('hidden',!tb.length);Array.prototype.forEach.call(ex.querySelectorAll('[data-mst]'),function(b){b.onclick=function(){tab(b.dataset.mst)}});
+  no.classList.toggle('hidden',!words.length||hit>0)}
+ inp.addEventListener('input',run);inp.addEventListener('keydown',function(e){if(e.key=='Enter'){var f=w.querySelector('[data-mst]')||menu.querySelector('.list:not(.hidden) .cell[data-go]:not(.hidden)');if(f){inp.blur();f.click()}}});
+ ['lRu','lKk'].forEach(function(id){if($(id))$(id).addEventListener('click',lab)});lab();
+ window.menuSearch=function(q){inp.value=q||'';run()}})();
 /* Запуск */
 ['wP','wT','wH'].forEach(function(id){if(st.w[id]!=null&&st.w[id]!=='')$(id).value=st.w[id]});
 if(!$('nO').value){$('nO').selectedIndex=0;fillT()}if(!$('nT').value)fillT();
