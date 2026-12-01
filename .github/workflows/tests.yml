@@ -1,0 +1,23 @@
+# Автопроверки: на каждый PR и пуш в main запускаются все тесты из tests/ (сервер общей базы, сведение правок, экраны в браузере).
+name: Проверки
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Playwright и Chromium
+        run: |
+          npm install -g playwright@1.63.0
+          npx -y playwright@1.63.0 install --with-deps chromium
+      - name: Все проверки
+        run: bash tests/run-all.sh
