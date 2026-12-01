@@ -1553,12 +1553,91 @@ function renderFieldPage(){var f=CURF;if(!f||fieldsList().indexOf(f)<0){tab('L')
  hydratePh($('gRec'));$('gAdd').onclick=function(){openSheet('new',{f:f})};$('gShare').onclick=function(){shareField(f)};$('gPass').onclick=function(){report('field')};bindEntryBtns($('gRec'));
  setTitle()}
 
+/* ===== Уборка: прогноз даты, частичные сборы и несколько культур на одном поле =====
+   У записи сева или уборки может быть своя площадь (e.ha, га): «засеяно» или «убрано», если работа шла не на всём поле.
+   Так на одном поле живут несколько культур, а уборка идёт в несколько заходов: видно, сколько гектаров убрано и какая урожайность на убранной площади.
+   Прогноз уборки — дата сева + средняя длина периода «сев — уборка» культуры; дату можно поправить вручную (хранится в agro_harvest_v1 и синхронизируется).
+   Код подключается обёртками к готовым функциям, чтобы не менять их. */
+/* дней от сева до уборки, ориентир для Казахстана по средней длине вегетации; у сорта может отличаться — поэтому дата правится вручную */
+var HV_DAYS={'яровая пшеница':[95,115],'озимая пшеница':[300,330],'ячмень':[80,95],'овёс':[85,100],'рис':[110,130],'кукуруза':[120,150],'подсолнечник':[110,130],'рапс':[90,110],'лён масличный':[85,100],'горох':[75,95],'соя':[100,125],'картофель':[90,120],'сахарная свёкла':[150,170],'томаты и овощи':[90,120],'хлопчатник':[130,160]};
+SCOPED.push('agro_harvest_v1');/* в общую базу ключ добавляется ниже, после ядра слияния (SYNC-CORE) */
+function hvMan(){var v=lsJ('agro_harvest_v1',null,{});return v&&typeof v=='object'&&!Array.isArray(v)?v:{}}
+function hvSet(f,y,k,d){var M=hvMan(),o=M[f]=M[f]||{},key=y+'|'+k;if(d)o[key]=d;else delete o[key];if(!Object.keys(o).length)delete M[f];try{localStorage.setItem(FK('agro_harvest_v1'),JSON.stringify(M))}catch(e){toast(T('Не удалось сохранить: память браузера заполнена.','Сақталмады: браузер жады толы.'))}}
+function addDays(s,n){var d=new Date(s+'T12:00:00');d.setDate(d.getDate()+n);return iso(d)}
+/* культуры поля в год урожая: посев, площадь, уборки и прогноз */
+function hvCrops(f,Y){var es=D.filter(function(e){return e&&e.f==f&&e.cr&&e.d&&cropYear(e)==Y}),C={},a=+AR[f]||0,M=(hvMan()[f])||{};
+ es.forEach(function(e){var c=cropOf(e.cr);if(c.g=='пар')return;var sow=e.o=='Сев или посадка',hv=e.o=='Уборка';if(!sow&&!hv)return;var o=C[c.k]=C[c.k]||{k:c.k,g:c.g,sd:'',sha:0,sn:0,hs:[],q:0,hha:0,hun:0};
+  if(sow){if(!o.sd||e.d<o.sd)o.sd=e.d;o.sn++;if(+e.ha>0)o.sha+=+e.ha}else{o.hs.push(e);o.q+=+e.y||0;if(+e.ha>0)o.hha+=+e.ha;else o.hun++}});
+ var L=Object.keys(C).map(function(k){return C[k]}),noA=L.filter(function(o){return!o.sha});
+ /* площадь под культурой: из записей сева; если не указана — остаток поля поровну между такими культурами */
+ var used=L.reduce(function(s,o){return s+o.sha},0);L.forEach(function(o){o.area=o.sha||(a>used&&noA.length?(a-used)/noA.length:0);o.est=!o.sha&&L.length>1});
+ L.forEach(function(o){o.hs.sort(function(x,y){return x.d<y.d?-1:1});
+  /* убранная площадь: по записям; запись уборки без площади считается уборкой всей культуры */
+  o.done=o.hs.length&&(o.hun>0||(o.area&&o.hha>=o.area-0.05));o.hArea=o.hun?o.area:Math.min(o.hha,o.area||o.hha);
+  o.yh=o.q&&(o.hun?o.area:o.hha)?o.q*10/(o.hun?o.area:o.hha):0;
+  var r=HV_DAYS[o.k];o.f0=o.sd&&r?addDays(o.sd,r[0]):'';o.f1=o.sd&&r?addDays(o.sd,r[1]):'';o.man=M[Y+'|'+o.k]||''});
+ return L.sort(function(x,y){return y.area-x.area})}
+function hvYear(f){var h=hist(D)[f]||{},ys=yearsOf(h);return ys.length?ys[ys.length-1]:null}
+function hvLine(o){var td=today(),d0=o.man||o.f0,d1=o.man||o.f1;if(!d0)return'';var n=Math.round((new Date(d0)-new Date(td))/864e5);
+ return(o.man?T('Уборка: ','Егін жинау: ')+dmy(o.man)+T(' (ваша дата)',' (сіздің күніңіз)'):T('Уборка ожидается ','Егін жинау күтіледі ')+dmy(o.f0).slice(0,5)+' – '+dmy(o.f1))
+  +(n>0?T(' · через ',' · ')+n+T(' дн.',' күннен кейін'):(new Date(d1)<new Date(td)?T(' · срок прошёл',' · мерзімі өтті'):T(' · пора убирать',' · жинайтын уақыт')))}
+/* страница поля: панель «Уборка и урожай» */
+function renderGHv(f){var top=$('gHist');if(!top)return;var el=$('gHv');if(!el){el=document.createElement('section');el.className='panel';el.id='gHv';top.parentNode.insertBefore(el,top.nextSibling)}
+ var Y=hvYear(f),L=Y?hvCrops(f,Y):[],ro=syncRO();el.classList.toggle('hidden',!L.length);if(!L.length){el.innerHTML='';return}
+ el.innerHTML='<h2>'+T('Уборка и урожай','Егін жинау және өнім')+', '+Y+'</h2>'+L.map(function(o,i){var pc=o.area?Math.min(100,o.hArea/o.area*100):(o.done?100:0);
+  return'<div class=tk style="display:block"><div style="display:flex;justify-content:space-between;gap:10px"><b>'+esc(crN(o.k))+'</b><span class=meta style="white-space:nowrap">'+(o.area?(o.est?'≈ ':'')+fmt(o.area)+' га':'')+'</span></div>'
+   +(o.sd?'<div class=meta>'+T('Сев ','Себу ')+dmy(o.sd)+(o.est?T(' · площадь не указана в записи сева, поделена поровну',' · егу жазбасында аудан көрсетілмеген, тең бөлінді'):'')+'</div>':'')
+   +(o.hs.length?'<div class=meta>'+(o.done?T('Убрано','Жиналды'):T('Убрано ','Жиналды ')+(o.area?fmt(o.hArea)+T(' из ',' / ')+fmt(o.area)+' га':''))+' · '+tn(o.q)+' т'+(o.hs.length>1?' · '+plur(o.hs.length,'сбор','сбора','сборов').replace(/сбор\w*/,function(w){return T(w,'жинау')}):'')+(o.yh?' · '+num(o.yh.toFixed(1))+T(' ц/га',' ц/га')+(o.done?'':T(' на убранной площади',' жиналған алқапта')):'')+'</div><div class=stb role=img aria-label="'+T('убрано ','жиналды ')+Math.round(pc)+' %"><i style="width:'+pc+'%"></i></div>'
+    +(o.hs.length>1?'<div class=meta>'+o.hs.map(function(e){return dmy(e.d).slice(0,5)+': '+tn(+e.y||0)+' т'+(+e.ha>0?T(' с ',' ')+fmt(+e.ha)+' га':'')}).join(' · ')+'</div>':''):'')
+   +(o.hs.length&&!o.done?'<div class=meta>'+T('Уборка идёт','Егін жинау жүріп жатыр')+(o.area?T(': осталось ',': қалды ')+fmt(Math.max(0,o.area-o.hArea))+' га':'')+'</div>'
+    :!o.done?(o.f0||o.man?'<div class=meta>'+hvLine(o)+(ro?'':' <button class=lnk data-hve="'+i+'" style="min-height:0;padding:0 4px;font-size:inherit">'+T('изменить','өзгерту')+'</button>'+(o.man?'<button class=lnk data-hvr="'+i+'" style="min-height:0;padding:0 4px;font-size:inherit">'+T('вернуть прогноз','болжамды қайтару')+'</button>':''))+'</div>':o.sd&&!ro?'<div class=meta>'+T('Для этой культуры прогноза нет.','Бұл дақылға болжам жоқ.')+' <button class=lnk data-hve="'+i+'" style="min-height:0;padding:0 4px;font-size:inherit">'+T('указать дату уборки','жинау күнін көрсету')+'</button></div>':'')
+    +(ro?'':'<div class="row hidden" id=hvE'+i+' style="margin-top:6px"><input type=date id=hvD'+i+' value="'+(o.man||o.f0||'')+'" aria-label="'+T('Дата уборки: ','Жинау күні: ')+esc(o.k)+'" style="max-width:170px"><button class=sm data-hvs="'+i+'">'+T('Сохранить','Сақтау')+'</button></div>'):'')+'</div>'}).join('')
+  +'<p class=note>'+T('Прогноз — средний срок от сева до уборки для культуры, у сорта и в сухой год может отличаться. Если убираете не всё поле сразу, указывайте в записи уборки «Убрано, га»: так видно, сколько осталось и урожайность на убранной части.','Болжам — дақылдың егуден жинауға дейінгі орташа мерзімі, сортқа және ауа райына қарай өзгеруі мүмкін. Алқапты бірден толық жинамасаңыз, жинау жазбасында «Жиналды, га» көрсетіңіз.')+'</p>';
+ Array.prototype.forEach.call(el.querySelectorAll('[data-hve]'),function(b){b.onclick=function(){var r=$('hvE'+b.dataset.hve);r.classList.toggle('hidden');if(!r.classList.contains('hidden'))$('hvD'+b.dataset.hve).focus()}});
+ Array.prototype.forEach.call(el.querySelectorAll('[data-hvs]'),function(b){b.onclick=function(){var o=L[+b.dataset.hvs],v=$('hvD'+b.dataset.hvs).value;if(!v){toast(T('Выберите дату.','Күнді таңдаңыз.'));return}hvSet(f,Y,o.k,v==o.f0&&!o.man?'':v);renderGHv(f);toast(T('Дата уборки сохранена.','Жинау күні сақталды.'))}});
+ Array.prototype.forEach.call(el.querySelectorAll('[data-hvr]'),function(b){b.onclick=function(){hvSet(f,Y,L[+b.dataset.hvr].k,'');renderGHv(f)}})}
+/* «Сводка»: культуры, которые скоро убирать (в ближайшие 14 дней или срок уже наступил) */
+function hvSoon(){var td=today(),lim=addDays(td,14),R=[];fieldsList().forEach(function(f){var Y=hvYear(f);if(!Y)return;hvCrops(f,Y).forEach(function(o){var d0=o.man||o.f0,d1=o.man||o.f1;if(o.done||!d0||d0>lim)return;
+  if(addDays(d1,30)<td)return;/* давно просроченные — это забытая запись уборки, её ловит проверка хозяйства */R.push({f:f,o:o,d:d0})})});return R.sort(function(a,b){return a.d<b.d?-1:1})}
+/* форма записи: «Площадь работы, га» для сева и уборки */
+function haToggle(){var w=$('dHaW');if(!w)return;var op=$('dOp').value,on=op=='Сев или посадка'||op=='Уборка';w.classList.toggle('hidden',!on);
+ $('dHaL').textContent=op=='Уборка'?T('Убрано, га (если не всё поле)','Жиналды, га (бүкіл алқап болмаса)'):T('Засеяно, га (если не всё поле)','Егілді, га (бүкіл алқап болмаса)')}
+(function(){var y=$('dYield'),row=y&&y.closest('.two');if(!row)return;var w=document.createElement('div');w.id='dHaW';w.className='hidden';
+ w.innerHTML='<label for=dHa id=dHaL></label><input id=dHa type=number min=0 step=0.1 inputmode=decimal placeholder="'+T('например, 120','мысалы, 120')+'">';row.parentNode.insertBefore(w,row.nextSibling);
+ var ot=opToggle;opToggle=function(){ot.apply(this,arguments);haToggle()};$('dOp').addEventListener('change',haToggle);
+ var os=openSheet;openSheet=function(mode){var e=mode=='edit'&&EDIT!=null?D.filter(function(q){return q.id==EDIT})[0]:null;$('dHa').value=e&&+e.ha>0?e.ha:'';haToggle();return os.apply(this,arguments)};
+ /* сохранение: до штатного обработчика проверяем площадь, после — записываем её в новую или исправленную запись */
+ var P=null,add=$('dAdd');
+ add.addEventListener('click',function(ev){P=null;var v=$('dHa').value,op=$('dOp').value,on=op=='Сев или посадка'||op=='Уборка';if(!on||v===''){P={ed:EDIT,n:D.length,ha:0};return}
+  var ha=+v,f=$('dField').value.trim(),a=+$('dArea').value||+AR[f]||0;
+  if(!(ha>0)){ev.stopImmediatePropagation();dErr(T('Площадь работы должна быть больше нуля.','Жұмыс ауданы нөлден үлкен болуы керек.'),'dHa');return}
+  if(a&&ha>a+0.05){ev.stopImmediatePropagation();dErr(T('Площадь работы больше площади поля ('+fmt(a)+' га).','Жұмыс ауданы алқап ауданынан үлкен ('+fmt(a)+' га).'),'dHa');return}
+  /* урожайность при частичной уборке проверяем по убранной площади, а не по всему полю */
+  if(op=='Уборка'&&+$('dYield').value>0&&!yCheck.ok){var yv=+$('dYield').value*10/ha,yc=cropOf($('dCrop').value),mx=yCheck.max(yc);
+   if(yv>mx||yv<0.5){ev.stopImmediatePropagation();ask(T('Урожайность выходит ','Өнімділік ')+num(yv.toFixed(1))+T(' ц/га на убранной площади. Проверьте: «Собрано» пишется в тоннах, площадь — в гектарах.',' ц/га. Тексеріңіз: «Жиналды» тоннамен, аудан гектармен.'),T('Сохранить так','Осылай сақтау'),function(){yCheck.ok=1;add.click()});return}yCheck.ok=1}
+  P={ed:EDIT,n:D.length,ha:Math.round(ha*100)/100}},true);
+ add.addEventListener('click',function(){var p=P;P=null;if(!p)return;var e=null;if(p.ed!=null&&EDIT==null)e=D.filter(function(q){return q.id==p.ed})[0];else if(p.ed==null&&D.length>p.n)e=D[D.length-1];if(!e)return;
+  var ch=false;if(p.ha&&e.ha!==p.ha){e.ha=p.ha;ch=true}else if(!p.ha&&'ha' in e){delete e.ha;ch=true}$('dHa').value='';if(ch){save();refreshData()}});
+ var rf=renderFieldPage;renderFieldPage=function(){rf.apply(this,arguments);if(CUR=='G'&&CURF)renderGHv(CURF);var x=$('gHv');if(x)x.classList.toggle('kh',GSEG=='r')};
+ var gs=gSeg;gSeg=function(){gs.apply(this,arguments);var x=$('gHv');if(x)x.classList.toggle('kh',GSEG=='r')};
+ var rh=renderHome;renderHome=function(){rh.apply(this,arguments);var el=$('hAtt');if(!el)return;var R=hvSoon();if(!R.length)return;var d=document.createElement('div');d.className='al y';d.id='hHv';
+  d.innerHTML='<b>'+T('Скоро уборка','Жақында егін жинау')+'</b>'+R.slice(0,3).map(function(r){return'<div><button class=lnk data-hvf="'+esc(r.f)+'" style="min-height:0;padding:2px 0;text-align:left;white-space:normal">'+esc(r.f)+', '+esc(crN(r.o.k))+'</button>: '+(r.o.hs.length?T('идёт','жүріп жатыр')+(r.o.area?T(', осталось ',', қалды ')+fmt(Math.max(0,r.o.area-r.o.hArea))+' га':''):hvLine(r.o).replace(/^[^:]*: |^[^0-9]*/,''))+'</div>'}).join('')+(R.length>3?'<div class=meta>'+T('и ещё ','тағы ')+(R.length-3)+'</div>':'');
+  var hd=el.querySelector('.hd');if(hd&&hd.nextSibling)el.insertBefore(d,hd.nextSibling);else el.appendChild(d);
+  Array.prototype.forEach.call(d.querySelectorAll('[data-hvf]'),function(b){b.onclick=function(){CURF=b.dataset.hvf;tab('G')}})}})();
+/* структура посевов и выручка с учётом нескольких культур на поле: площадь — из записей сева, выручка — по сбору каждой культуры */
+cropArea=function(SY){var S={};fieldsList().forEach(function(f){if(!AR[f])return;hvCrops(f,SY).forEach(function(o){if(o.area)S[o.k]=(S[o.k]||0)+o.area})});
+ /* поля, где культура есть только в пару или без записей сева/уборки этого года, считаются как раньше */
+ var H=hist(D);Object.keys(H).forEach(function(f){var cs=(H[f]||{})[SY];if(!cs||!AR[f]||hvCrops(f,SY).length)return;cs.forEach(function(c){S[c.k]=(S[c.k]||0)+AR[f]/cs.length})});
+ return Object.keys(S).map(function(k){return{k:k,v:S[k]}}).sort(function(a,b){return b.v-a.v})};
+(function(){var fe=fieldEcon;fieldEcon=function(SY){return fe(SY).map(function(o){var L=hvCrops(o.f,SY);if(L.length<2)return o;
+ var rv=0,miss=false;L.forEach(function(c){if(!c.q)return;var p=+PR[c.k]||0;if(!p)miss=true;rv+=c.q*p});o.rv=rv;o.pf=miss||!rv?null:rv-o.c;o.k=L[0].k;o.pr=+PR[o.k]||0;return o})}})();
+
 /* ===== Дневник: строки с иконками, группы по месяцам ===== */
 var OPI={'Обработка почвы':['#A2845E','<path d="M4 18h16"/><path d="M7 18l2.5-7h5L17 18"/><path d="M10 11V6.5h4V11"/>'],'Сев или посадка':['#34C759','<path d="M12 20v-8"/><path d="M12 12c0-4 3-6.5 7-6.5 0 4-3 6.5-7 6.5z"/><path d="M12 14.5c0-3-2.2-5-5.8-5 0 3 2.2 5 5.8 5z"/>'],'Удобрения':['#AF52DE','<path d="M7.5 4h9l-1 16h-7z"/><path d="M9 9.5h6"/>'],'Полив':['#007AFF','<path d="M12 3.5c3 4.5 6 7.4 6 10.8a6 6 0 0 1-12 0c0-3.4 3-6.3 6-10.8z"/>'],'Защита растений':['#FF3B30','<path d="M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6z"/>'],'Осмотр поля':['#30B0C7','<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.6-4.6"/>'],'Уборка':['#FF9500','<path d="M3.5 16.5V10h7.5v6.5"/><path d="M11 12.5h4l3 4h2.5"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>'],'Другое':['#8E8E93','<circle cx="6" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="18" cy="12" r="1.4" fill="currentColor"/>']};
 function opIcon(o){var x=OPI[o]||OPI['Другое'];return'<span class=oi style="--c:'+x[0]+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+x[1]+'</svg></span>'}
 /* содержимое записи без служебных полей: правка считается правкой, только если оно изменилось */
 function eSig(e){return JSON.stringify([e.f,e.d,e.o,e.cr||'',+e.c||0,+e.y||0,e.p||'',+e.w||0,e.n||'',(e.ph||[]).join(',')])}
-function entryRow(e){var m=[esc(e.f)];if(e.cr)m.push(esc(e.cr));if(e.y)m.push(T('собрано ','жиналды ')+num(e.y)+' т');if(e.c)m.push(fmt(e.c)+' ₸');if(e.by)m.push(T('автор: ','авторы: ')+esc(e.by));if(e.eb&&e.et)m.push(T('правка: ','түзету: ')+esc(e.eb)+', '+cmWhen(e.et));
+function entryRow(e){var m=[esc(e.f)];if(e.cr)m.push(esc(e.cr));if(e.y)m.push(T('собрано ','жиналды ')+num(e.y)+' т');if(+e.ha>0)m.push((e.o=='Уборка'?T('убрано с ','жиналды: '):T('засеяно ','егілді: '))+num(e.ha)+' га');if(e.c)m.push(fmt(e.c)+' ₸');if(e.by)m.push(T('автор: ','авторы: ')+esc(e.by));if(e.eb&&e.et)m.push(T('правка: ','түзету: ')+esc(e.eb)+', '+cmWhen(e.et));
  return'<div class=er'+(String(e.id)==String(EDIT)?' style="background:var(--fill)"':'')+'>'+opIcon(e.o)+'<div class=eb><div class=et><b>'+esc(opName(e.o))+'</b><span class=ed>'+dmy(e.d)+'</span></div><div class=meta>'+m.join(' · ')+'</div>'+(e.p?'<div class=en>'+T('Препарат и норма: ','Препарат және мөлшері: ')+esc(e.p)+'</div>':'')+(e.w>0?'<div class=en>'+T('Срок ожидания '+e.w+' дн.: убирать можно с '+dmy(addD(e.d,e.w)),'Күту мерзімі '+e.w+' күн: '+dmy(addD(e.d,e.w))+' бастап жинауға болады')+'</div>':'')+(function(){var q=survOf(e);return q&&q.st>=0?'<div><span class="st '+['y','w','n'][q.st]+'">'+(q.k=='p'?T('Вредитель','Зиянкес'):T('Сорняк','Арамшөп'))+' '+(LANG=='kk'?['шектен төмен','шекке жақын','шектен жоғары']:['ниже порога','около порога','выше порога'])[q.st]+'</span></div>':''})()+(e.n?'<div class=en>'+esc(e.n)+'</div>':'')+(e.ph&&e.ph.length?'<div class=phr>'+e.ph.map(function(id){return phBtn(id,entryCap(e))}).join('')+'</div>':'')+'<div class=acts><button class=edt data-ed="'+e.id+'">'+T('Изменить','Өзгерту')+'</button><button class=del data-id="'+e.id+'">'+T('Удалить','Жою')+'</button>'+(farmShared()?'<button class=cmo data-cmo="'+esc(e.id)+'" aria-expanded="'+(CMOPEN[e.id]?'true':'false')+'">'+T('Обсудить','Талқылау')+(CMN[e.id]?' ('+CMN[e.id]+')':'')+'</button>':'')+(e.o!='Уборка'&&!farmRO()&&(entryRow.nf==null?allFields().length:entryRow.nf)>1?'<button class=cmo data-cpo="'+esc(e.id)+'" aria-expanded="'+(CPOPEN[e.id]?'true':'false')+'">'+T('На другие поля','Басқа алқаптарға')+'</button>':'')+'</div>'+(CPOPEN[e.id]?cpPanel(e):'')+(CMOPEN[e.id]&&farmShared()?cmThread(e):'')+'</div></div>'}
 function bindEntryBtns(root){
  Array.prototype.forEach.call(root.querySelectorAll('[data-cmo]'),function(b){b.onclick=function(){var id=b.dataset.cmo;if(CMOPEN[id])delete CMOPEN[id];else CMOPEN[id]=1;refreshData();if(CMOPEN[id])setTimeout(function(){var i=document.querySelector('[data-cmi="'+id+'"]');if(i)i.focus()},60)}});
@@ -2495,6 +2574,8 @@ var SYNC_AB='0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 function syncNorm(c){c=String(c||'').toUpperCase().replace(/[\s\-–—._]/g,'').replace(/O/g,'0').replace(/[IL]/g,'1');return/^[0-9A-HJKMNP-TV-Z]{20}$/.test(c)?c:''}
 function syncFmt(c){return String(c).replace(/(.{4})(?=.)/g,'$1-')}
 /* SYNC-CORE-END */
+/* даты уборки, поправленные вручную (см. «Уборка: прогноз даты…»): словарь поле → «год|культура» → дата */
+SYNC_MAPS.agro_harvest_v1=2;SYNC_KEYS.push('agro_harvest_v1');
 /* Связь общей базы с приложением: шифрование, обмен с сервером, обновление экрана */
 var SYNC={cap:null,capP:null,busy:null,chain:null,seen:null,seenN:'',due:0,last:0,init:0,redraw:false};
 function syncMetaKey(fid){return FK('agro_sync_v1',fid)}
