@@ -1592,6 +1592,90 @@ var GSEG='o';
 function gSeg(v){if(v)GSEG=v;var on=GSEG=='r'?['gRec']:['gTop','gHist','gAdv','gAi','gWarn','gSurv','gMap','gName'];['gTop','gHist','gAdv','gAi','gWarn','gSurv','gMap','gName','gRec'].forEach(function(id){var x=$(id);if(x)x.classList.toggle('kh',on.indexOf(id)<0)});
  var n=D.filter(function(e){return e.f==CURF}).length;if($('gsR'))$('gsR').textContent=T('Записи','Жазбалар')+(n?' · '+n:'');
  Array.prototype.forEach.call(document.querySelectorAll('#gSeg [data-gs]'),function(b){b.setAttribute('aria-pressed',b.dataset.gs==GSEG?'true':'false');b.onclick=function(){gSeg(b.dataset.gs);window.scrollTo(0,0)}})}
+/* ===== Спутниковый снимок поля: NDVI по Sentinel-2 =====
+   Бесплатно и без ключей: каталог снимков Element 84 Earth Search (STAC) и открытые файлы Sentinel-2 L2A на AWS (Copernicus, ESA).
+   Скачивается только кусок снимка над полем (HTTP Range, 1–5 МБ), NDVI считается на телефоне; облака, тени и снег
+   убираются по маске классификации сцены (SCL). Нужна граница поля (замер по GPS). Последний результат хранится на телефоне.
+   Код подключается обёртками к готовым функциям, чтобы не менять их. */
+/* чтение облачно-оптимизированных GeoTIFF (COG) Sentinel-2 по частям через HTTP Range: только нужные плитки */
+function satRng(url,a,n){return fetch(url,{headers:{Range:'bytes='+a+'-'+(a+n-1)}}).then(function(r){if(!(r.status==206||r.status==200))throw new Error('http '+r.status);return r.arrayBuffer()}).then(function(b){return new DataView(b)})}
+var SAT_HDR={};
+function satTiff(url){if(SAT_HDR[url])return SAT_HDR[url];var HN=131072;
+ SAT_HDR[url]=satRng(url,0,HN).then(function(dv){var le=dv.getUint16(0)==0x4949,u16=function(o){return dv.getUint16(o,le)},u32=function(o){return dv.getUint32(o,le)};
+  if(u16(2)!=42)throw new Error('BigTIFF/формат не поддерживается');var SZ={1:1,2:1,3:2,4:4,5:8,11:4,12:8,16:8,17:8},L=[],off=u32(4);
+  while(off&&off+2<=HN&&L.length<12){var n=u16(off),T={};for(var i=0;i<n;i++){var e=off+2+i*12,tag=u16(e),ty=u16(e+2),cnt=u32(e+4),sz=(SZ[ty]||1)*cnt,vo=sz<=4?e+8:u32(e+8);T[tag]={ty:ty,cnt:cnt,vo:vo}}L.push(T);off=u32(off+2+n*12)}
+  /* значения тегов: из заголовка, а если массив за его пределами — догружаем */
+  var val=function(t){if(!t)return Promise.resolve(null);var w=t.ty==3?2:t.ty==12||t.ty==16?8:4,len=w*t.cnt,rd=function(d,o){var a=[];for(var i=0;i<t.cnt;i++){var p=o+i*w;a.push(t.ty==3?d.getUint16(p,le):t.ty==12?d.getFloat64(p,le):d.getUint32(p,le))}return a};
+   if(t.vo+len<=HN)return Promise.resolve(rd(dv,t.vo));return satRng(url,t.vo,len).then(function(d){return rd(d,0)})};
+  return Promise.all(L.map(function(T){return Promise.all([256,257,322,323,324,325,259,317,258,33550,33922].map(function(k){return val(T[k])})).then(function(v){return{w:v[0][0],h:v[1][0],tw:v[2][0],th:v[3][0],off:v[4],cnt:v[5],cmp:v[6]?v[6][0]:1,pred:v[7]?v[7][0]:1,bits:v[8]?v[8][0]:16,scale:v[9],tie:v[10]}})})).then(function(I){var g=I[0];if(!g.scale||!g.tie)throw new Error('нет геопривязки');I.forEach(function(x){x.k=g.w/x.w});return{url:url,lv:I,x0:g.tie[3]-g.tie[0]*g.scale[0],y0:g.tie[4]+g.tie[1]*g.scale[1],px:g.scale[0]}})});
+ SAT_HDR[url].catch(function(){delete SAT_HDR[url]});return SAT_HDR[url]}
+function satInflate(buf){if(typeof DecompressionStream=='undefined')return Promise.reject(new Error('браузер не умеет распаковывать'));var ds=new DecompressionStream('deflate');var w=ds.writable.getWriter();w.write(new Uint8Array(buf));w.close();return new Response(ds.readable).arrayBuffer()}
+/* окно растра [c0..c1)×[r0..r1) уровня lv в пикселях этого уровня → Uint16/Uint8 массив */
+function satWin(H,li,c0,r0,c1,r1){var L=H.lv[li],tx0=Math.floor(c0/L.tw),tx1=Math.floor((c1-1)/L.tw),ty0=Math.floor(r0/L.th),ty1=Math.floor((r1-1)/L.th),nx=Math.ceil(L.w/L.tw),W=c1-c0,Hh=r1-r0,out=L.bits==8?new Uint8Array(W*Hh):new Uint16Array(W*Hh),jobs=[];
+ if(L.cmp!=8&&L.cmp!=32946&&L.cmp!=1)return Promise.reject(new Error('сжатие '+L.cmp+' не поддерживается'));
+ for(var ty=ty0;ty<=ty1;ty++)for(var tx=tx0;tx<=tx1;tx++)(function(tx,ty){var i=ty*nx+tx;jobs.push(satRng(H.url,L.off[i],L.cnt[i]).then(function(dv){var b=dv.buffer.slice(dv.byteOffset,dv.byteOffset+dv.byteLength);return L.cmp==1?b:satInflate(b)}).then(function(b){
+  var A=L.bits==8?new Uint8Array(b):new Uint16Array(b);if(L.pred==2)for(var r=0;r<L.th;r++)for(var c=1;c<L.tw;c++)A[r*L.tw+c]=(A[r*L.tw+c]+A[r*L.tw+c-1])&(L.bits==8?255:65535);
+  for(var r=Math.max(r0,ty*L.th);r<Math.min(r1,(ty+1)*L.th);r++)for(var c=Math.max(c0,tx*L.tw);c<Math.min(c1,(tx+1)*L.tw);c++)out[(r-r0)*W+(c-c0)]=A[(r-ty*L.th)*L.tw+(c-tx*L.tw)]}))})(tx,ty);
+ return Promise.all(jobs).then(function(){return out})}
+/* широта/долгота → UTM (WGS84) для зоны z северного полушария */
+function satUtm(lat,lon,z){var a=6378137,f=1/298.257223563,k0=0.9996,e2=f*(2-f),ep=e2/(1-e2),r=Math.PI/180,la=lat*r,lo=lon*r,l0=((z-1)*6-180+3)*r,N=a/Math.sqrt(1-e2*Math.sin(la)*Math.sin(la)),T=Math.tan(la)*Math.tan(la),C=ep*Math.cos(la)*Math.cos(la),A=Math.cos(la)*(lo-l0),
+ M=a*((1-e2/4-3*e2*e2/64-5*e2*e2*e2/256)*la-(3*e2/8+3*e2*e2/32+45*e2*e2*e2/1024)*Math.sin(2*la)+(15*e2*e2/256+45*e2*e2*e2/1024)*Math.sin(4*la)-(35*e2*e2*e2/3072)*Math.sin(6*la));
+ return[k0*N*(A+(1-T+C)*A*A*A/6+(5-18*T+T*T+72*C-58*ep)*Math.pow(A,5)/120)+500000,k0*(M+N*Math.tan(la)*(A*A/2+(5-T+9*C+4*C*C)*Math.pow(A,4)/24+(61-58*T+T*T+600*C-330*ep)*Math.pow(A,6)/720))]}
+function satIn(x,y,P){var c=false;for(var i=0,j=P.length-1;i<P.length;j=i++){if((P[i][1]>y)!=(P[j][1]>y)&&x<(P[j][0]-P[i][0])*(y-P[i][1])/(P[j][1]-P[i][1])+P[i][0])c=!c}return c}
+/* NDVI поля по сцене: граница поля P ([[lat,lon]…]), сцена STAC (assets red, nir, scl) */
+function satNdvi(P,it){var z=it.properties['proj:epsg']%100,U=P.map(function(q){return satUtm(q[0],q[1],z)}),rb=function(a){var b=(a['raster:bands']||[])[0]||{};return[b.scale||1e-4,b.offset||0]},kR=rb(it.assets.red),kN=rb(it.assets.nir);
+ return Promise.all([satTiff(it.assets.red.href),satTiff(it.assets.nir.href),satTiff(it.assets.scl.href)]).then(function(T){var R=T[0],N=T[1],S=T[2],xs=U.map(function(q){return q[0]}),ys=U.map(function(q){return q[1]}),X0=Math.min.apply(null,xs),X1=Math.max.apply(null,xs),Y0=Math.min.apply(null,ys),Y1=Math.max.apply(null,ys);
+  /* уровень: самый грубый, где поле не меньше 80 пикселей по длинной стороне, но не грубее 20 м */
+  var li=0;for(var i=R.lv.length-1;i>=0;i--){var m=R.px*R.lv[i].k;if(m<=20&&Math.max(X1-X0,Y1-Y0)/m>=80){li=i;break}}var L=R.lv[li],m=R.px*L.k;
+  var c0=Math.max(0,Math.floor((X0-R.x0)/m)),c1=Math.min(L.w,Math.ceil((X1-R.x0)/m)+1),r0=Math.max(0,Math.floor((R.y0-Y1)/m)),r1=Math.min(L.h,Math.ceil((R.y0-Y0)/m)+1);if(c1<=c0||r1<=r0)throw new Error('поле вне снимка');
+  var si=0;S.lv.forEach(function(x,i){if(Math.abs(S.px*x.k-Math.max(m,20))<1)si=i});var SL=S.lv[si],sm=S.px*SL.k,sc0=Math.max(0,Math.floor((X0-S.x0)/sm)),sc1=Math.min(SL.w,Math.ceil((X1-S.x0)/sm)+1),sr0=Math.max(0,Math.floor((S.y0-Y1)/sm)),sr1=Math.min(SL.h,Math.ceil((S.y0-Y0)/sm)+1);
+  var nli=0;N.lv.forEach(function(x,i){if(Math.abs(N.px*x.k-m)<1)nli=i});
+  return Promise.all([satWin(R,li,c0,r0,c1,r1),satWin(N,nli,c0,r0,c1,r1),satWin(S,si,sc0,sr0,sc1,sr1)]).then(function(B){var W=c1-c0,Hh=r1-r0,V=new Float32Array(W*Hh).fill(NaN),inn=0,ok=0,sum=0,hist=[0,0,0,0];
+   for(var r=0;r<Hh;r++)for(var c=0;c<W;c++){var x=R.x0+(c0+c+0.5)*m,y=R.y0-(r0+r+0.5)*m;if(!satIn(x,y,U))continue;inn++;
+    var sc=Math.floor((x-S.x0)/sm)-sc0,sr=Math.floor((S.y0-y)/sm)-sr0,cl=sc>=0&&sr>=0&&sc<sc1-sc0&&sr<sr1-sr0?B[2][sr*(sc1-sc0)+sc]:0;if(!(cl==4||cl==5||cl==7))continue;
+    var dr=B[0][r*W+c],dn=B[1][r*W+c];if(!dr||!dn)continue;/* отражение = DN × scale + offset (с 2022 года у Sentinel-2 есть сдвиг −0,1) */var red=Math.max(0,dr*kR[0]+kR[1]),nir=Math.max(0,dn*kN[0]+kN[1]),v=(nir-red)/(nir+red);if(!isFinite(v))continue;V[r*W+c]=v;ok++;sum+=v;hist[v<0.3?0:v<0.5?1:v<0.7?2:3]++}
+   return{w:W,h:Hh,m:m,v:V,inn:inn,ok:ok,mean:ok?sum/ok:null,hist:hist,date:it.properties.datetime.slice(0,10),id:it.id}})})}
+var SAT_API='https://earth-search.aws.element84.com/v1/search';
+function satSearch(P,days){var la=P.reduce(function(a,q){return a+q[0]},0)/P.length,lo=P.reduce(function(a,q){return a+q[1]},0)/P.length,t1=new Date(),t0=new Date(Date.now()-days*864e5);
+ return fetch(SAT_API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({collections:['sentinel-2-l2a'],intersects:{type:'Point',coordinates:[lo,la]},datetime:t0.toISOString()+'/'+t1.toISOString(),limit:12,query:{'eo:cloud_cover':{lt:40}},sortby:[{field:'properties.datetime',direction:'desc'}]})}).then(function(r){if(!r.ok)throw new Error('поиск снимков: '+r.status);return r.json()}).then(function(j){return(j.features||[]).filter(function(f){return f.assets&&f.assets.red&&f.assets.nir&&f.assets.scl&&f.properties['proj:epsg']})})}
+
+function satCache(){var v=lsJ('agro_ndvi_v1',null,{});return v&&typeof v=='object'&&!Array.isArray(v)?v:{}}
+function satPut(f,o){var C=satCache();C[f]=o;try{localStorage.setItem(FK('agro_ndvi_v1'),JSON.stringify(C))}catch(e){delete C[f];try{localStorage.setItem(FK('agro_ndvi_v1'),JSON.stringify(C))}catch(e2){}}}
+var SAT_COL=[[0.1,[166,97,26]],[0.2,[223,194,125]],[0.3,[246,232,195]],[0.4,[199,233,192]],[0.5,[161,217,155]],[0.6,[116,196,118]],[0.7,[49,163,84]],[9,[0,109,44]]];
+function satColor(v){for(var i=0;i<SAT_COL.length;i++)if(v<SAT_COL[i][0])return SAT_COL[i][1];return SAT_COL[SAT_COL.length-1][1]}
+function satPng(r){var c=document.createElement('canvas');c.width=r.w;c.height=r.h;var x=c.getContext('2d'),im=x.createImageData(r.w,r.h);
+ for(var i=0;i<r.v.length;i++){var v=r.v[i];if(v!==v){im.data[i*4+3]=0;continue}var k=satColor(v);im.data[i*4]=k[0];im.data[i*4+1]=k[1];im.data[i*4+2]=k[2];im.data[i*4+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/png')}
+function satWord(v){return v<0.2?T('голая почва, стерня или всходы','жалаң топырақ, аңыз не өскін'):v<0.4?T('редкая или угнетённая растительность','сирек не әлсіз өсімдік'):v<0.6?T('средняя густота растений','өсімдіктің орташа қалыңдығы'):T('густые здоровые посевы','қалың сау егіс')}
+var SAT_BUSY={};
+function satLoad(f,pick){var P=BND[f];if(!P||P.length<3||SAT_BUSY[f])return;if(navigator.onLine===false){toast(T('Нет интернета: снимок загрузится, когда появится связь.','Интернет жоқ: байланыс болғанда сурет жүктеледі.'));return}
+ SAT_BUSY[f]=1;renderGSat(f);var st=function(t){var e=$('gSatS');if(e)e.textContent=t};
+ var find=pick?Promise.resolve([pick]):satSearch(P,60).then(function(L){return L.length?L:satSearch(P,180)});
+ find.then(function(L){if(!L.length)throw new Error('none');var all=L.map(function(it){return{id:it.id,d:it.properties.datetime.slice(0,10),cc:Math.round(it.properties['eo:cloud_cover'])}}),i=0,best=null;
+  var next=function(){if(i>=Math.min(pick?1:4,L.length))return best;var it=L[i++];st(T('Снимок от ','Сурет ')+dmy(it.properties.datetime.slice(0,10))+T(': загружаю…',': жүктелуде…'));
+   return satNdvi(P,it).then(function(r){r.cl=r.inn?1-r.ok/r.inn:1;if(!best||r.cl<best.cl)best=r;if(r.cl<=0.3)return best;return next()},function(e){if(!best&&i>=Math.min(pick?1:4,L.length))throw e;return next()})};
+  return Promise.resolve(next()).then(function(r){if(!r)throw new Error('none');var pv=satCache()[f],o={id:r.id,d:r.date,mean:r.mean,hist:r.hist,ha:r.m*r.m/1e4,ok:r.ok,inn:r.inn,cl:r.cl,png:r.ok?satPng(r):'',w:r.w,h:r.h,at:Date.now(),scenes:pick&&pv&&pv.scenes?pv.scenes:all};satPut(f,o)})})
+  .catch(function(e){var m=String(e&&e.message||e);toast(m=='none'?T('Безоблачных снимков над полем за полгода не нашлось.','Жарты жылда алқап үстінде бұлтсыз сурет табылмады.'):T('Не удалось загрузить снимок. Проверьте интернет и попробуйте ещё раз.','Суретті жүктеу мүмкін болмады. Интернетті тексеріп, қайталаңыз.'))})
+  .then(function(){delete SAT_BUSY[f];if(CUR=='G'&&CURF==f)renderGSat(f)})}
+function renderGSat(f){var anc=$('gMap');if(!anc)return;var el=$('gSat');if(!el){el=document.createElement('section');el.className='panel';el.id='gSat';anc.parentNode.insertBefore(el,anc.nextSibling)}
+ var P=BND[f],o=satCache()[f],hd='<div class=hd><h2>'+T('Спутник: NDVI','Спутник: NDVI')+'</h2>'+(P&&P.length>=3&&!SAT_BUSY[f]?'<button class=lnk id=gSatGo>'+(o?T('Обновить','Жаңарту'):T('Загрузить','Жүктеу'))+'</button>':'')+'</div>';
+ if(!P||P.length<3){el.innerHTML=hd+'<p class=meta>'+T('Снимок вырезается по границе поля. Замерьте границу в блоке выше — и здесь появится карта состояния посевов по спутнику Sentinel-2.','Сурет алқап шекарасы бойынша қиылады. Жоғарыда шекараны өлшеңіз — мұнда Sentinel-2 спутнигі бойынша егіс күйінің картасы шығады.')+'</p>';return}
+ if(SAT_BUSY[f]){el.innerHTML=hd+'<p class=meta id=gSatS aria-live=polite>'+T('Ищу свежий безоблачный снимок…','Жаңа бұлтсыз сурет іздеуде…')+'</p>';return}
+ if(!o){el.innerHTML=hd+'<p class=meta>'+T('Индекс NDVI показывает, где посевы гуще и зеленее, а где отстают. Снимки Sentinel-2 бесплатные, обновляются раз в 2–5 дней; загрузка займёт 1–5 МБ интернета.','NDVI индексі егістің қай жері қалың әрі жасыл, қай жері артта қалғанын көрсетеді. Sentinel-2 суреттері тегін, 2–5 күн сайын жаңарады; жүктеу 1–5 МБ интернет алады.')+'</p><div class=row><button class="btn main" id=gSatGo2>'+T('Загрузить снимок','Суретті жүктеу')+'</button></div>'+satSrc();bindSat(f);return}
+ var tot=o.hist.reduce(function(a,b){return a+b},0)||1,cls=[[T('меньше 0,3','0,3-тен аз'),SAT_COL[1][1]],['0,3–0,5',SAT_COL[3][1]],['0,5–0,7',SAT_COL[5][1]],[T('больше 0,7','0,7-ден көп'),SAT_COL[7][1]]];
+ el.innerHTML=hd+'<p class=meta>'+T('Снимок от ','Сурет ')+dmy(o.d)+(o.cl>0.02?' · '+T('под облаками ','бұлт астында ')+Math.round(o.cl*100)+' %':'')+'</p>'
+  +(o.png?'<img src="'+o.png+'" alt="'+T('Карта NDVI поля','Алқаптың NDVI картасы')+'" style="display:block;width:100%;max-height:260px;object-fit:contain;image-rendering:pixelated;margin:6px 0 10px">':'')
+  +(o.mean!=null?'<div class=kpis><div class=kpi><div class=kl>'+T('NDVI в среднем','Орташа NDVI')+'</div><div class=kv>'+num(o.mean.toFixed(2))+'</div><div class=ks>'+esc(satWord(o.mean))+'</div></div><div class=kpi><div class=kl>'+T('Отстающие участки','Артта қалған учаскелер')+'</div><div class=kv>'+fmt(o.hist[0]*o.ha)+' <span class=u>га</span></div><div class=ks>NDVI '+T('меньше 0,3','0,3-тен аз')+'</div></div></div>'
+   +cls.map(function(c,i){var p=o.hist[i]/tot*100;return'<div class=meta style="display:flex;align-items:center;gap:8px;margin-top:6px"><i style="display:inline-block;width:14px;height:14px;border-radius:3px;background:rgb('+c[1].join(',')+')"></i><span style="flex:1">NDVI '+c[0]+'</span><span>'+fmt(o.hist[i]*o.ha)+' га · '+Math.round(p)+' %</span></div>'}).join('')
+   :'<p class=meta>'+T('Поле на этом снимке целиком под облаками.','Бұл суретте алқап толық бұлт астында.')+'</p>')
+  +(o.scenes&&o.scenes.length>1?'<label for=gSatD style="margin-top:10px">'+T('Другая дата','Басқа күн')+'</label><select id=gSatD>'+o.scenes.map(function(s){return'<option value="'+esc(s.id)+'"'+(s.id==o.id?' selected':'')+'>'+dmy(s.d)+' · '+T('облачность ','бұлттылық ')+s.cc+' %</option>'}).join('')+'</select>':'')
+  +'<p class=note>'+T('Сравнивайте участки внутри поля: где NDVI заметно ниже, стоит проехать и посмотреть — причиной может быть влага, сорняки, болезнь или огрехи сева. Облака и тени исключены. ','Алқап ішіндегі учаскелерді салыстырыңыз: NDVI төмен жерді барып қараңыз. Бұлт пен көлеңке алынып тасталды. ')+'</p>'+satSrc();bindSat(f)}
+function satSrc(){return'<p class=note>'+T('Источник: ','Дереккөз: ')+'Copernicus Sentinel-2 (ESA), '+T('каталог','каталог')+' Element 84 Earth Search.</p>'}
+function bindSat(f){['gSatGo','gSatGo2'].forEach(function(id){var b=$(id);if(b)b.onclick=function(){satLoad(f)}});var s=$('gSatD');if(s)s.onchange=function(){var o=satCache()[f],sc=o&&o.scenes||[],id=s.value;
+ if(navigator.onLine===false){toast(T('Нет интернета.','Интернет жоқ.'));return}SAT_BUSY[f]=1;renderGSat(f);
+ fetch(SAT_API.replace(/\/search$/,'')+'/collections/sentinel-2-l2a/items/'+encodeURIComponent(id)).then(function(r){if(!r.ok)throw new Error('item');return r.json()}).then(function(it){delete SAT_BUSY[f];satLoad(f,it)},function(){delete SAT_BUSY[f];renderGSat(f);toast(T('Не удалось загрузить снимок.','Суретті жүктеу мүмкін болмады.'))})}}
+(function(){var rf=renderFieldPage;renderFieldPage=function(){rf.apply(this,arguments);if(CUR=='G'&&CURF){renderGSat(CURF);var x=$('gSat');if(x)x.classList.toggle('kh',GSEG=='r')}};
+ var gs=gSeg;gSeg=function(){gs.apply(this,arguments);var x=$('gSat');if(x)x.classList.toggle('kh',GSEG=='r')}})();
+
 /* граница поля: контур по точкам GPS, площадь и периметр, центр на карте для коллег и механизаторов */
 function renderGMap(f){var el=$('gMap');if(!el)return;var P=BND[f],hd='<div class=hd><h2>'+T('Граница поля','Алқап шекарасы')+'</h2></div>';
  if(!P||P.length<3){el.innerHTML=hd+'<p class=meta>'+T('Обойдите поле по краю с телефоном в «Калькуляторы → Площадь GPS» и сохраните замер: здесь появится контур, а коллеги смогут открыть поле на карте.','Телефонмен алқап шетін айналып шығып, «Калькуляторлар → GPS аудан» бөлімінде сақтаңыз: мұнда контур пайда болады.')+'</p><div class=row><button class=btn id=gMapGo>'+T('Замерить границу','Шекараны өлшеу')+'</button></div>';
