@@ -374,6 +374,7 @@ body.noscroll{overflow:hidden}
  <button class="cell" data-go="S"><span class="ic" style="--c:#5856D6"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/><path d="M8 12.5c0-2.5 1.5-4 4.5-4.5-.3 2.8-1.8 4.3-4.5 4.5z"/></svg></span><span class="ct"><span data-i="mS">Что с растением</span><small data-i="sS">Болезни, вредители, нехватка питания по признакам</small></span><span class="chev"></span></button>
  <button class="cell" data-go="Z"><span class="ic" style="--c:#FF9F0A"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7.5h7"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 15.5h.01M12 15.5h.01M15.5 15.5h.01M8.5 19h.01M12 19h.01M15.5 19h.01" stroke-width="2.6"/></svg></span><span class="ct"><span data-i="mZ">Калькуляторы агронома</span><small data-i="sZ">Удобрения, площадь по GPS, норма высева, бак, зачётный вес</small></span><span class="chev"></span></button>
  <button class="cell" data-go="Y"><span class="ic" style="--c:#7D7AFF"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="17" r="2"/></svg></span><span class="ct"><span data-i="mY">Нормы агронома</span><small data-i="sY">Свой урожай, сроки возврата культур, нормы высева</small></span><span class="val" id="mvY"></span><span class="chev"></span></button>
+ <button class="cell" data-go="A"><span class="ic" style="--c:#0A84FF"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16h16"/><path d="M7 15l4-4 3 2.5L20 7"/><path d="M16 7h4v4"/></svg></span><span class="ct"><span data-i="mA">Прогноз и анализ</span><small data-i="sA">Тренд урожая и вредителей, проверка точности, CSV</small></span><span class="chev"></span></button>
 </div>
 <p class="sh" data-i="shLive">Скот</p>
 <div class="list">
@@ -447,6 +448,8 @@ body.noscroll{overflow:hidden}
 
   </section>
 </div>
+
+<div id="fc" class="hidden"></div>
 
 <footer data-i="foot">Прототип. Баллы, коэффициенты и стартовые значения демонстрационные: их нужно откалибровать с агрономами и данными хозяйств. Риск урожая это оценка, а не гарантия. Приложение не заменяет агронома и не даёт доз препаратов. Калькуляторы пастбищ и кормов упрощены и считают по сухому веществу. Данные хранятся только в этом браузере: делайте резервную копию на вкладке «Ещё».</footer>
 <p class="note" id="copyR" data-i="copyR" style="margin:8px 4px 0;font-size:12px;line-height:16px">© Alqap. Свидетельство о государственной регистрации прав на объект авторского права № 82019 от 25.11.2026. Автор: Саутбаев Эльсид Тимурович.</p>
@@ -1382,6 +1385,7 @@ function setLang(l){LANG=l=='kk'?'kk':'ru';try{localStorage.setItem('agro_lang_v
  $('lRu').setAttribute('aria-pressed',LANG=='ru');$('lKk').setAttribute('aria-pressed',LANG=='kk');$('kkNote').classList.toggle('hidden',LANG!='kk');Array.prototype.forEach.call(document.querySelectorAll('#dChips .chip'),function(b){b.textContent=opName(b.dataset.op)});if(window.BOOTED)tab(CUR,null);else if(typeof CUR!='undefined')setTitle()}
 $('lRu').onclick=function(){setLang('ru')};$('lKk').onclick=function(){setLang('kk')};
 /* Авторское право: свидетельство Казпатента № 82019 от 25.11.2026 */
+KK.mA='Болжам және талдау';KK.sA='Өнім мен зиянкестер тренді, дәлдікті тексеру, CSV';
 KK.copyR='© Alqap. Авторлық құқық куәлігі № 82019, 25.11.2026. Авторы: Саутбаев Эльсид Тимурович.';
 
 /* ===== Регион хозяйства: область и координаты (для погоды, саранчи, зоны) ===== */
@@ -2652,11 +2656,169 @@ function renderNorms(){var z=st.z,c=CFG[z],RC=CROPS.filter(function(x){return x.
  Array.prototype.forEach.call(document.querySelectorAll('#norms input[data-k]'),function(inp){inp.oninput=function(){var k=inp.dataset.k,key=inp.dataset.key,v=+inp.value;if(inp.value!==''&&v>0)NORMS[k][key]=v;else delete NORMS[k][key];saveNorms();applyNorms()}});
  $('nmReset').onclick=function(){ask('Вернуть все нормы хозяйства к значениям по умолчанию?','Вернуть',function(){NORMS={y:{},r:{},n:{},m:{},pt:{},f:{}};saveNorms();applyNorms();renderNorms();toast('Нормы возвращены к значениям по умолчанию.')},true)}}
 
+/* ===== Прогноз и анализ наблюдений: то же, что в Python (pandas, numpy, scikit-learn, matplotlib), но прямо в телефоне и без интернета.
+   Данные: урожайность из дневника, учёты вредителей и сорняков из дневника или свой файл CSV.
+   Шаги: фильтр и сортировка → группировка (среднее по году или дате) → линейная регрессия методом наименьших квадратов
+   → проверка по времени (учимся на прошлых наблюдениях, проверяем на последних) → R², MAE, RMSE → график «факт и прогноз». ===== */
+var FCS={s:'y',fv:{},x:'',y:'',g:'',sc:'',sd:1,xv:''};try{var fc0=JSON.parse(localStorage.getItem('agro_fc_v1')||'null');if(fc0&&typeof fc0=='object')Object.keys(fc0).forEach(function(k){FCS[k]=fc0[k]})}catch(e){}
+if(!FCS.fv||typeof FCS.fv!='object')FCS.fv={};
+var FCALL=false;
+function fcSave(){try{localStorage.setItem('agro_fc_v1',JSON.stringify(FCS))}catch(e){}}
+function obsGet(){try{var o=JSON.parse(localStorage.getItem(FK('agro_obs_v1'))||'null');return o&&o.h&&o.r?o:null}catch(e){return null}}
+function obsSet(o){try{if(o)localStorage.setItem(FK('agro_obs_v1'),JSON.stringify(o));else localStorage.removeItem(FK('agro_obs_v1'));return true}catch(e){toast(T('Не удалось сохранить файл: память браузера заполнена.','Файлды сақтау мүмкін болмады: браузер жады толы.'));return false}}
+/* число из ячейки: «12,5», «1 200», «-3» */
+function fcNum(v){var s=String(v==null?'':v).replace(/[\s  ]/g,'').replace(',','.');return /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(s)?+s:NaN}
+/* время из ячейки: год (2024) или дата (2024-06-15, 15.06.2024). t — год или номер дня, lab — подпись */
+function fcTime(v){var s=String(v==null?'':v).trim(),m;
+ if(/^(19|20)\d\d$/.test(s))return{t:+s,k:'y',lab:s};
+ if((m=/^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s)))return fcDay(+m[1],+m[2],+m[3]);
+ if((m=/^(\d{1,2})[.\/](\d{1,2})[.\/](\d{4})$/.exec(s)))return fcDay(+m[3],+m[2],+m[1]);return null}
+function fcDay(y,mo,d){if(mo<1||mo>12||d<1||d>31)return null;var t=Date.UTC(y,mo-1,d)/DD;return{t:t,k:'d',lab:fcDl(t)}}
+function fcDl(t){var d=new Date(Math.round(t)*DD);return('0'+d.getUTCDate()).slice(-2)+'.'+('0'+(d.getUTCMonth()+1)).slice(-2)+'.'+d.getUTCFullYear()}
+function fcXl(x,k){return k=='d'?fcDl(x):k=='y'||Math.abs(x-Math.round(x))<1e-9?String(Math.round(x)):rd(x,Math.abs(x)>=100?0:1)}
+/* ---- математика (то, что делают numpy и scikit-learn) ---- */
+function fcMean(a){return a.length?a.reduce(function(s,v){return s+v},0)/a.length:NaN}
+/* метод наименьших квадратов: y = a + b·x */
+function fcFit(P){var mx=fcMean(P.map(function(p){return p.x})),my=fcMean(P.map(function(p){return p.y})),sxx=0,sxy=0;P.forEach(function(p){sxx+=(p.x-mx)*(p.x-mx);sxy+=(p.x-mx)*(p.y-my)});var b=sxx?sxy/sxx:0;return{a:my-b*mx,b:b}}
+function fcPred(m,x){return m.a+m.b*x}
+function fcR2(P,m){var my=fcMean(P.map(function(p){return p.y})),ss=0,st=0;P.forEach(function(p){var e=p.y-fcPred(m,p.x);ss+=e*e;st+=(p.y-my)*(p.y-my)});return st?1-ss/st:NaN}
+function fcErr(E){var n=E.length;return{mae:n?E.reduce(function(s,e){return s+Math.abs(e)},0)/n:NaN,rmse:n?Math.sqrt(E.reduce(function(s,e){return s+e*e},0)/n):NaN}}
+/* проверка по времени: последние k точек прячем, учимся на остальных и сравниваем прогноз с фактом. k = 1 при малом ряде, иначе ~20 % */
+function fcModel(P){var n=P.length;if(n<3)return null;var m=fcFit(P),o={m:m,n:n,r2:fcR2(P,m),fit:fcErr(P.map(function(p){return p.y-fcPred(m,p.x)}))};
+ if(n>=4){var k=n>=10?Math.ceil(n*.2):1,tr=P.slice(0,n-k),te=P.slice(n-k),mt=fcFit(tr),base=fcMean(tr.map(function(p){return p.y}));
+  o.k=k;o.ntr=tr.length;o.mt=mt;o.te=te.map(function(p){return{x:p.x,y:p.y,p:fcPred(mt,p.x),lab:p.lab}});o.val=fcErr(o.te.map(function(q){return q.y-q.p}));o.base=fcErr(te.map(function(p){return p.y-base}));o.bv=base}
+ return o}
+/* ---- данные ---- */
+function fcSrc(){var s=FCS.s,cols,rows=[],F=[],tk,xk,xc,yc,note='',thr=0,unit='';
+ if(s=='y'){cols=[{k:'yr',l:T('Год урожая','Өнім жылы'),t:'y'},{k:'f',l:T('Поле','Алқап'),t:'s'},{k:'cr',l:T('Культура','Дақыл'),t:'s'},{k:'v',l:T('Урожайность, ц/га','Өнімділік, ц/га'),t:'n'}];
+  seasons(D).forEach(function(o){var a=+AR[o.f]||0,c=cropOf(o.crop);if(!(o.q>0)||!a||c.g=='пар')return;rows.push({yr:o.y,f:o.f,cr:c.k,v:o.q*10/a})});
+  F=['f','cr'];tk='yr';xc='yr';yc='v';unit=T('ц/га','ц/га');note=T('Урожайность поля за сезон: собрано (т) × 10 ÷ площадь поля из «Поля». Сезоны без уборки или без площади поля не учитываются.','Маусымдағы алқап өнімділігі: жиналған (т) × 10 ÷ алқап ауданы. Жинаусыз немесе ауданы жоқ маусымдар есептелмейді.')}
+ else if(s=='p'){cols=[{k:'d',l:T('Дата','Күні'),t:'d'},{k:'f',l:T('Поле','Алқап'),t:'s'},{k:'n',l:T('Что считали','Не санадық'),t:'s'},{k:'v',l:T('Плотность','Тығыздық'),t:'n'},{k:'u',l:T('Ед.','Бірл.'),t:'s'}];
+  D.forEach(function(e){var q=survOf(e);if(!q||!e.d)return;var v=fcNum(q.v);if(isNaN(v))return;rows.push({d:e.d,f:e.f,n:q.n,v:v,u:q.u,th:fcNum(q.t)})});
+  F=['n','f'];tk='d';xc='d';yc='v';note=T('Учёты из дневника: записи «Учёт вредителей» и «Учёт сорняков», которые делает экран «Защита растений» кнопкой «Записать осмотр в дневник».','Күнделіктегі есептер: «Өсімдіктерді қорғау» экранындағы «Тексеруді күнделікке жазу» батырмасы жасайтын жазбалар.');
+  /* по умолчанию — объект, который считали чаще всего: смешивать разных вредителей в одну линию нельзя */
+  if(rows.length&&!FCS.fv.n){var c={};rows.forEach(function(r){c[r.n]=(c[r.n]||0)+1});FCS.fv.n=Object.keys(c).sort(function(a,b){return c[b]-c[a]})[0]}}
+ else{var ob=obsGet();if(!ob)return{empty:1};
+  cols=ob.h.map(function(h,i){var vs=ob.r.map(function(r){return r[i]}).filter(function(v){return String(v==null?'':v).trim()!==''}),nT=vs.filter(function(v){return fcTime(v)}).length,nN=vs.filter(function(v){return!isNaN(fcNum(v))}).length,t=vs.length&&nT==vs.length?(vs.every(function(v){return fcTime(v).k=='y'})?'y':'d'):vs.length&&nN==vs.length?'n':'s';return{k:'c'+i,l:String(h||T('Столбец ','Баған ')+(i+1)),t:t}});
+  ob.r.forEach(function(r){var o={};cols.forEach(function(c,i){o[c.k]=r[i]==null?'':String(r[i])});rows.push(o)});
+  var tc=cols.filter(function(c){return c.t=='y'||c.t=='d'}),nc=cols.filter(function(c){return c.t=='n'||c.t=='y'});
+  tk=tc.length?tc[0].k:'';var ok=function(k){return cols.some(function(c){return c.k==k&&(c.t=='n'||c.t=='y'||c.t=='d')})};
+  xc=ok(FCS.x)?FCS.x:tk||(nc[0]&&nc[0].k)||'';yc=ok(FCS.y)&&FCS.y!=xc&&cols.filter(function(c){return c.k==FCS.y})[0].t!='d'?FCS.y:((nc.filter(function(c){return c.k!=xc&&c.t=='n'})[0])||{}).k||'';
+  F=cols.filter(function(c){return c.t=='s'}).map(function(c){return c.k}).slice(0,2);note=T('Файл «','«')+esc(ob.name||'CSV')+T('»: ','» файлы: ')+plur(ob.r.length,'строка','строки','строк')+'. '+T('Хранится только на этом телефоне.','Тек осы телефонда сақталады.')}
+ var col=function(k){return cols.filter(function(c){return c.k==k})[0]};xk=xc?col(xc).t:'n';
+ /* фильтр (как df[df['Поле']=='Северное'] в pandas) */
+ var flt=F.map(function(k){var v=[];rows.forEach(function(r){var x=String(r[k]==null?'':r[k]);if(x&&v.indexOf(x)<0)v.push(x)});v.sort();var cur=FCS.fv[k]&&v.indexOf(FCS.fv[k])>=0?FCS.fv[k]:'';return{k:k,l:col(k).l,v:v,cur:cur}});
+ var R=rows.filter(function(r){return flt.every(function(f){return!f.cur||String(r[f.k])==f.cur})});
+ if(s=='p'){var us={};R.forEach(function(r){us[r.u]=1});unit=Object.keys(us).join(', ');var th=R.filter(function(r){return r.th>0}).sort(function(a,b){return a.d<b.d?-1:1}).slice(-1)[0];if(th&&FCS.fv.n)thr=th.th}
+ if(s=='c'&&yc)unit='';
+ return{cols:cols,col:col,rows:rows,R:R,flt:flt,tk:tk,xc:xc,yc:yc,xk:xk,note:note,thr:thr,unit:unit}}
+/* точки для регрессии: по времени — среднее за год или день (groupby().mean()), иначе каждая строка по порядку времени */
+function fcPts(S){var P=[],tm=function(r){if(!S.tk)return null;var q=fcTime(r[S.tk]);return q?q.t:null};
+ if(!S.xc||!S.yc)return P;
+ if(S.xk=='y'||S.xk=='d'){var g={};S.R.forEach(function(r){var q=fcTime(r[S.xc]),y=fcNum(r[S.yc]);if(!q||isNaN(y))return;var o=g[q.t]=g[q.t]||{x:q.t,s:0,n:0,lab:q.lab};o.s+=y;o.n++});
+  P=Object.keys(g).map(function(k){var o=g[k];return{x:o.x,y:o.s/o.n,n:o.n,lab:o.lab}}).sort(function(a,b){return a.x-b.x})}
+ else{S.R.forEach(function(r,i){var x=fcNum(r[S.xc]),y=fcNum(r[S.yc]);if(isNaN(x)||isNaN(y))return;var t=tm(r);P.push({x:x,y:y,n:1,t:t==null?i:t,lab:rd(x,1)})});P.sort(function(a,b){return a.t-b.t})}
+ return P}
+/* следующий шаг прогноза: следующий год, через 7 дней или своё значение X */
+function fcNext(S,P){if(!P.length)return null;var L=P[P.length-1].x;if(S.xk=='y')return L+1;if(S.xk=='d')return L+7;var v=fcNum(FCS.xv);return isNaN(v)?null:v}
+/* ---- график (вместо matplotlib): точки факта, линия тренда, проверка «факт и прогноз», прогноз вперёд ---- */
+function fcChart(S,P,M,fx,fy){var W=340,H=210,l=44,r=12,t=14,b=30,xs=P.map(function(p){return p.x}),ys=P.map(function(p){return p.y});if(fx!=null){xs.push(fx);ys.push(fy)}
+ if(M&&M.te)M.te.forEach(function(q){ys.push(q.p)});if(S.thr)ys.push(S.thr);
+ var x0=Math.min.apply(null,xs),x1=Math.max.apply(null,xs),y0=Math.min(0,Math.min.apply(null,ys)),y1=Math.max.apply(null,ys);if(x1==x0){x0-=1;x1+=1}if(y1==y0)y1=y0+1;y1+=(y1-y0)*.08;
+ var X=function(v){return(l+(v-x0)/(x1-x0)*(W-l-r)).toFixed(1)},Y=function(v){return(t+(1-(v-y0)/(y1-y0))*(H-t-b)).toFixed(1)},o=[];
+ for(var i=0;i<=3;i++){var gv=y0+(y1-y0)*i/3;o.push('<line x1="'+l+'" x2="'+(W-r)+'" y1="'+Y(gv)+'" y2="'+Y(gv)+'" stroke="var(--line)" stroke-width="1"/><text x="'+(l-6)+'" y="'+(+Y(gv)+4)+'" text-anchor="end" font-size="11" fill="var(--mute)">'+rd(gv,gv>=100||y1>=100?0:1)+'</text>')}
+ var xl=[x0,x1];xl.forEach(function(v,i){o.push('<text x="'+X(v)+'" y="'+(H-10)+'" text-anchor="'+(i?'end':'start')+'" font-size="11" fill="var(--mute)">'+fcXl(v,S.xk)+'</text>')});
+ if(S.thr)o.push('<line x1="'+l+'" x2="'+(W-r)+'" y1="'+Y(S.thr)+'" y2="'+Y(S.thr)+'" stroke="var(--r)" stroke-width="1.5" stroke-dasharray="2 4"/><text x="'+(W-r)+'" y="'+(+Y(S.thr)-5)+'" text-anchor="end" font-size="11" fill="var(--r)">'+T('порог','шек')+'</text>');
+ var line=S.xk=='y'||S.xk=='d';if(line&&P.length>1)o.push('<polyline fill="none" stroke="var(--pos)" stroke-width="2" stroke-linejoin="round" points="'+P.map(function(p){return X(p.x)+','+Y(p.y)}).join(' ')+'"/>');
+ if(M){var ax=x0,bx=fx!=null?Math.max(x1,fx):x1;o.push('<line x1="'+X(ax)+'" y1="'+Y(fcPred(M.m,ax))+'" x2="'+X(bx)+'" y2="'+Y(fcPred(M.m,bx))+'" stroke="var(--accent)" stroke-width="2" stroke-dasharray="6 4"/>')}
+ P.forEach(function(p){o.push('<circle cx="'+X(p.x)+'" cy="'+Y(p.y)+'" r="3.5" fill="var(--pos)"/>')});
+ if(M&&M.te)M.te.forEach(function(q){o.push('<line x1="'+X(q.x)+'" x2="'+X(q.x)+'" y1="'+Y(q.y)+'" y2="'+Y(q.p)+'" stroke="var(--yF)" stroke-width="1.5"/><rect x="'+(X(q.x)-4)+'" y="'+(Y(q.p)-4)+'" width="8" height="8" transform="rotate(45 '+X(q.x)+' '+Y(q.p)+')" fill="var(--yF)"/>')});
+ if(fx!=null)o.push('<circle cx="'+X(fx)+'" cy="'+Y(fy)+'" r="6" fill="var(--card)" stroke="var(--accent)" stroke-width="2.5"/>');
+ var lg=[['var(--pos)',T('факт','нақты')],['var(--accent)',T('линия тренда','тренд сызығы')]];if(M&&M.te)lg.push(['var(--yF)',T('прогноз на проверке','тексерудегі болжам')]);if(fx!=null)lg.push(['var(--accent)',T('прогноз вперёд','алдағы болжам'),1]);
+ return'<svg id=fcSvg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="'+T('График: факт, линия тренда и прогноз','График: нақты, тренд және болжам')+'" style="display:block;margin-top:12px;max-width:520px">'+o.join('')+'</svg><p class=meta style="display:flex;flex-wrap:wrap;gap:4px 14px;margin:6px 0 0">'+lg.map(function(g){return'<span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px;'+(g[2]?'border:2.5px solid '+g[0]+';width:6px;height:6px':'background:'+g[0])+'"></span>'+g[1]+'</span>'}).join('')+'</p>'}
+/* ---- экран ---- */
+function fcFmt(v){return isNaN(v)?'–':rd(v,Math.abs(v)>=100?0:1)}
+function renderFc(){var el=$('fc');if(!el)return;var S=fcSrc(),src=[['y',T('Урожайность','Өнімділік')],['p',T('Вредители','Зиянкестер')],['c',T('Свой файл','Өз файлың')]],h=[];
+ h.push('<section class=panel><h2>'+T('Что прогнозируем','Нені болжаймыз')+'</h2><div class=seg role=group aria-label="'+T('Данные','Деректер')+'">'+src.map(function(x){return'<button data-fcsrc="'+x[0]+'" aria-pressed="'+(FCS.s==x[0])+'">'+x[1]+'</button>'}).join('')+'</div>');
+ h.push('<input id=fcFile type=file accept=".csv,text/csv,text/plain" class=hidden aria-label="'+T('Файл CSV','CSV файлы')+'">');
+ if(S.empty){h.push('<p class=note>'+T('Загрузите таблицу наблюдений из Excel (сохраните как CSV): например, год, урожайность и осадки, или даты учётов и число вредителей. Первая строка — названия столбцов.','Бақылау кестесін Excel-ден жүктеңіз (CSV ретінде сақтаңыз): мысалы, жыл, өнімділік және жауын-шашын немесе есеп күндері мен зиянкестер саны. Бірінші жол — баған атаулары.')+'</p><div class=row><button class="btn main" id=fcImp>'+T('Загрузить CSV','CSV жүктеу')+'</button><button class=btn id=fcEx>'+T('Пример файла','Файл үлгісі')+'</button></div></section>');el.innerHTML=h.join('');fcBind(S);return}
+ if(S.note)h.push('<p class=note>'+S.note+'</p>');
+ if(FCS.s=='c'){var nc=S.cols.filter(function(c){return c.t!='s'}),opt=function(sel,ex){return nc.filter(function(c){return!ex||c.t=='n'}).map(function(c){return'<option value="'+c.k+'"'+(c.k==sel?' selected':'')+'>'+esc(c.l)+'</option>'}).join('')};
+  h.push('<div class=two><div><label for=fcX>'+T('От чего зависит (X)','Неге тәуелді (X)')+'</label><select id=fcX>'+opt(S.xc)+'</select></div><div><label for=fcY>'+T('Что прогнозируем (Y)','Нені болжаймыз (Y)')+'</label><select id=fcY>'+opt(S.yc,1)+'</select></div></div>');
+  if(S.xk=='n')h.push('<label for=fcXv>'+T('Значение X для прогноза','Болжамға арналған X мәні')+' ('+esc(S.col(S.xc).l)+')</label><input id=fcXv type=number step=any inputmode=decimal value="'+esc(FCS.xv||'')+'" placeholder="'+T('например, ожидаемые осадки','мысалы, күтілетін жауын')+'">')}
+ if(S.flt.length)h.push('<div class=two>'+S.flt.map(function(f){return'<div><label for="fcF'+f.k+'">'+esc(f.l)+'</label><select id="fcF'+f.k+'" data-fcf="'+f.k+'">'+(FCS.s=='p'&&f.k=='n'?'':'<option value="">'+T('Все','Барлығы')+'</option>')+f.v.map(function(v){return'<option'+(v==f.cur?' selected':'')+'>'+esc(v)+'</option>'}).join('')+'</select></div>'}).join('')+'</div>');
+ if(FCS.s=='c')h.push('<div class=row><button class=btn id=fcImp>'+T('Другой файл','Басқа файл')+'</button><button class=btn id=fcDel>'+T('Убрать файл','Файлды алып тастау')+'</button></div>');
+ h.push('</section>');
+ var P=fcPts(S),M=fcModel(P),fx=M?fcNext(S,P):null,fy=fx!=null?fcPred(M.m,fx):null,neg=fy!=null&&fy<0&&FCS.s!='c';if(neg)fy=0;
+ /* итог и метрики */
+ h.push('<section class="panel result" aria-live=polite><h2>'+T('Прогноз','Болжам')+'</h2>');
+ if(!S.R.length)h.push('<p class=meta>'+(FCS.s=='y'?T('Пока нет сезонов с уборкой. Запишите в дневник уборку (сколько собрано, т) и укажите площадь поля в «Поля».','Әзірге жинау жазылған маусым жоқ. Күнделікке егін жинауды жазып, алқап ауданын көрсетіңіз.'):FCS.s=='p'?T('Пока нет учётов. Посчитайте вредителей на экране «Защита растений» и нажмите «Записать осмотр в дневник».','Әзірге есеп жоқ. «Өсімдіктерді қорғау» экранында зиянкестерді санап, «Тексеруді күнделікке жазу» батырмасын басыңыз.'):T('Под выбранный фильтр строк нет.','Таңдалған сүзгіге жол жоқ.'))+'</p>'+(FCS.s=='p'?'<div class=row><button class=btn data-go2="W">'+T('Открыть «Защита растений»','«Өсімдіктерді қорғауды» ашу')+'</button></div>':''));
+ else if(!M)h.push('<p class=meta>'+T('Для линии тренда нужно хотя бы 3 точки (разных '+(S.xk=='y'?'года':S.xk=='d'?'дня учёта':'значения')+'), для проверки прогноза — 4. Сейчас: '+P.length+'.','Тренд сызығы үшін кемінде 3 нүкте, болжамды тексеру үшін 4 нүкте керек. Қазір: '+P.length+'.')+'</p>');
+ else{var u=S.unit?' <span class=u>'+esc(S.unit)+'</span>':'',tl=[];
+  if(fx!=null)tl.push([S.xk=='y'?T('Прогноз на ','Болжам: ')+fx+T(' год',' жыл'):S.xk=='d'?T('Прогноз на ','Болжам: ')+fcDl(fx):T('Прогноз при X = ','Болжам, X = ')+fcXl(fx,'n'),fcFmt(fy)+u,M.val?'± '+fcFmt(M.val.rmse)+' '+T('(ошибка проверки)','(тексеру қатесі)'):T('без проверки: мало точек','тексерусіз: нүкте аз')]);
+  var per=S.xk=='y'?T('в год','жылына'):S.xk=='d'?T('в день','күніне'):T('на 1 ед. X','X-тің 1 бірлігіне');tl.push([T('Тренд','Тренд'),(M.m.b>0?'+':'')+rd(M.m.b,Math.abs(M.m.b)>=10?0:2)+u,per]);
+  tl.push([T('R² (качество линии)','R² (сызық сапасы)'),rd(M.r2,2),T('1 — идеально, 0 — не лучше среднего','1 — мінсіз, 0 — орташадан артық емес')]);
+  if(M.val)tl.push([T('Ошибка на проверке','Тексерудегі қате'),'MAE '+fcFmt(M.val.mae)+u,'RMSE '+fcFmt(M.val.rmse)+' · '+T('просто среднее: ','жай орташа: ')+fcFmt(M.base.mae)]);
+  h.push(ztiles(tl));
+  /* вывод простыми словами */
+  var good=M.val&&M.r2>=.5&&M.val.mae<M.base.mae,weak=!M.val||M.r2<.3||(M.val&&M.val.mae>=M.base.mae),vt=good?'<span class="st y">'+T('На прогноз можно опираться','Болжамға сүйенуге болады')+'</span> '+T('линия объясняет большую часть колебаний и на проверке ошиблась меньше, чем простое среднее.','сызық ауытқулардың көп бөлігін түсіндіреді және тексеруде жай орташадан аз қателесті.'):weak?'<span class="st w">'+T('Тренд слабый','Тренд әлсіз')+'</span> '+(M.val&&M.val.mae>=M.base.mae?T('на проверке линия ошиблась не меньше простого среднего: ориентируйтесь на среднее ','тексеруде сызық жай орташадан кем қателеспеді: орташаға сүйеніңіз ')+fcFmt(fcMean(P.map(function(p){return p.y})))+u+'.':T('точек мало или они сильно скачут: считайте прогноз грубым ориентиром.','нүктелер аз немесе қатты ауытқиды: болжамды өрескел бағдар деп санаңыз.')):'<span class="st a">'+T('Ориентир','Бағдар')+'</span> '+T('тренд есть, но точность средняя: сверяйте с осмотром поля.','тренд бар, бірақ дәлдік орташа: алқапты қараумен салыстырыңыз.');
+  h.push('<p class=note>'+vt+'</p>');
+  if(neg)h.push('<p class=note>'+T('Линия уходит ниже нуля: прогноз показан как 0.','Сызық нөлден төмен түседі: болжам 0 ретінде көрсетілді.')+'</p>');
+  /* порог вредителя: когда линия его пересечёт */
+  if(S.thr&&FCS.s=='p'){var last=P[P.length-1],lp=fcPred(M.m,last.x);if(last.y>=S.thr)h.push('<p class=note><span class="st n">'+T('Выше порога','Шектен жоғары')+'</span> '+T('на последнем учёте ','соңғы есепте ')+fcFmt(last.y)+u+T(' при пороге ',', шек ')+fcFmt(S.thr)+'.'+(sprayNext()?' '+T('Окно для опрыскивания: ','Бүрку терезесі: ')+sprayNext()+'.':'')+'</p>');
+   else if(M.m.b>0){var xc=(S.thr-M.m.a)/M.m.b;h.push('<p class=note>'+(xc-last.x<=60?T('По тренду порог ','Тренд бойынша шек ')+fcFmt(S.thr)+u+T(' будет достигнут около ',' шамамен ')+'<b>'+fcDl(Math.max(xc,last.x))+'</b>'+T('. Сделайте повторный учёт раньше этой даты.','. Осы күнге дейін қайта есеп жүргізіңіз.'):T('По тренду до порога больше двух месяцев.','Тренд бойынша шекке дейін екі айдан көп.'))+'</p>')}
+   else h.push('<p class=note>'+T('Численность по тренду не растёт: до порога ','Тренд бойынша сан өспейді: шекке ')+fcFmt(S.thr)+u+T(' не дойдёт, если ничего не изменится.',' жетпейді, егер ештеңе өзгермесе.')+'</p>')}
+ }
+ if(P.length)h.push(fcChart(S,P,M,fx,fy));
+ if(M&&M.te)h.push('<h2 style="margin-top:16px">'+T('Факт и прогноз на проверке','Тексерудегі нақты мен болжам')+'</h2><div class=scr><table><tr><th>'+esc(S.col(S.xc).l)+'</th><th>'+T('Факт','Нақты')+'</th><th>'+T('Прогноз','Болжам')+'</th><th>'+T('Ошибка','Қате')+'</th></tr>'+M.te.map(function(q){return'<tr><td>'+fcXl(q.x,S.xk)+'</td><td>'+fcFmt(q.y)+'</td><td>'+fcFmt(q.p)+'</td><td>'+(q.p-q.y>0?'+':'')+fcFmt(q.p-q.y)+'</td></tr>'}).join('')+'</table></div>');
+ if(M)h.push('<details><summary>'+T('Как считали','Қалай есептедік')+'</summary><ol class=note style="padding-left:20px">'
+  +'<li>'+T('Данные: ','Деректер: ')+plur(S.R.length,'строка','строки','строк')+T(' после фильтра.',' сүзгіден кейін.')+(S.xk=='y'||S.xk=='d'?T(' Сгруппировали по '+(S.xk=='y'?'годам':'датам')+' и взяли среднее (в pandas это groupby().mean()) — получилось '+plur(P.length,'точка','точки','точек')+'.',' '+(S.xk=='y'?'Жылдар':'Күндер')+' бойынша топтап, орташасын алдық — '+P.length+' нүкте.'):T(' Каждая строка — точка, порядок по времени.',' Әр жол — бір нүкте, уақыт ретімен.'))+'</li>'
+  +'<li>'+T('Линия тренда — метод наименьших квадратов (как LinearRegression в scikit-learn): ','Тренд сызығы — ең кіші квадраттар әдісі (scikit-learn-дегі LinearRegression сияқты): ')+'<b>y = '+rd(M.m.a,2)+(M.m.b<0?' − ':' + ')+rd(Math.abs(M.m.b),3)+' · x</b>'+(S.xk=='d'?T(', x — номер дня',', x — күн нөмірі'):'')+'. '+T('Линия проведена так, чтобы сумма квадратов отклонений точек от неё была наименьшей.','Сызық нүктелердің одан ауытқу квадраттарының қосындысы ең аз болатындай жүргізілді.')+'</li>'
+  +(M.val?'<li>'+T('Проверка по времени: обучили линию на первых ','Уақыт бойынша тексеру: сызықты алғашқы ')+M.ntr+T(' точках и спрогнозировали последние ',' нүктеде үйретіп, соңғы ')+M.k+T(', как будто их ещё не знаем. Так проверяют честно: будущее по прошлому, без подглядывания.',' нүктені болжадық, оларды әлі білмейтіндей. Бұл адал тексеру: болашақты өткен бойынша.')+'</li>'
+  +'<li>'+T('MAE — средняя ошибка в единицах прогноза; RMSE — ошибка, которая сильнее наказывает большие промахи. Для сравнения — «просто среднее» прошлых точек: если линия не лучше него, тренда по сути нет.','MAE — болжам бірлігіндегі орташа қате; RMSE — үлкен қателерді қаттырақ ескеретін қате. Салыстыру үшін — өткен нүктелердің «жай орташасы»: сызық одан жақсы болмаса, тренд жоқ.')+'</li>':'<li>'+T('Для проверки по времени нужно хотя бы 4 точки.','Уақыт бойынша тексеру үшін кемінде 4 нүкте керек.')+'</li>')
+  +'<li>'+T('R² — доля колебаний, которую объясняет линия: ','R² — сызық түсіндіретін ауытқулар үлесі: ')+rd(M.r2,2)+'.</li>'
+  +'<li>'+(FCS.s=='p'?T('Ограничения: численность вредителей часто растёт скачком, а не по прямой, и зависит от погоды. Это подсказка, когда считать снова, а не замена учёта.','Шектеулер: зиянкестер саны жиі түзу бойынша емес, секіріспен өседі және ауа райына тәуелді. Бұл қайта санау уақытының нұсқауы, есептің орнын баспайды.'):T('Ограничения: линия не знает погоду будущего сезона. При 3–5 годах прогноз грубый; чем больше сезонов, тем надёжнее. Чтобы учесть осадки, загрузите свой файл с годом, урожайностью и осадками и выберите осадки как X.','Шектеулер: сызық келесі маусымның ауа райын білмейді. 3–5 жылда болжам өрескел; маусым көп болған сайын сенімдірек. Жауын-шашынды ескеру үшін жыл, өнімділік және жауын бар файл жүктеп, X ретінде жауынды таңдаңыз.'))+'</li></ol></details>');
+ h.push('</section>');
+ /* таблица наблюдений: сортировка по нажатию на заголовок */
+ if(S.R.length){var sc=S.col(FCS.sc)?FCS.sc:S.tk||S.cols[0].k,sd=FCS.sd==-1?-1:1,ct=S.col(sc).t,key=function(r){var v=r[sc];return ct=='y'||ct=='d'?(fcTime(v)||{t:-1e9}).t:ct=='n'?fcNum(v):String(v==null?'':v).toLowerCase()};
+  var RS=S.R.slice().sort(function(a,b){var x=key(a),y=key(b);if(typeof x=='number'&&isNaN(x))x=-1e18;if(typeof y=='number'&&isNaN(y))y=-1e18;return(x<y?-1:x>y?1:0)*sd}),lim=FCALL?RS.length:30,cell=function(r,c){var v=r[c.k];return c.t=='n'&&typeof v=='number'?fcFmt(v):c.t=='d'&&FCS.s=='p'?dmy(v):esc(v==null?'':v)};
+  h.push('<section class=panel><div class=hd><h2>'+T('Наблюдения','Бақылаулар')+'</h2><button class=lnk id=fcCsv>'+T('Выгрузить CSV','CSV жүктеп алу')+'</button></div><p class=meta>'+T('Нажмите на заголовок столбца, чтобы отсортировать.','Сұрыптау үшін баған тақырыбын басыңыз.')+'</p><div class=scr><table><tr>'+S.cols.map(function(c){return'<th><button class=lnk style="font:inherit;color:inherit;min-height:0;padding:0" data-fcs="'+c.k+'">'+esc(c.l)+(c.k==sc?(sd>0?' ↑':' ↓'):'')+'</button></th>'}).join('')+'</tr>'
+   +RS.slice(0,lim).map(function(r){return'<tr>'+S.cols.map(function(c){return'<td>'+cell(r,c)+'</td>'}).join('')+'</tr>'}).join('')+'</table></div>'+(RS.length>lim?'<div class=row><button class=btn id=fcAll>'+T('Показать все ','Барлығын көрсету ')+RS.length+'</button></div>':''));
+  /* группировка: число, среднее, минимум и максимум по группе */
+  var gc=S.cols.filter(function(c){return c.t=='s'||c.t=='y'}),gk=S.col(FCS.g)&&gc.some(function(c){return c.k==FCS.g})?FCS.g:(gc.filter(function(c){return c.t=='s'})[0]||gc[0]||{}).k;
+  if(gk&&S.yc){var G={};S.R.forEach(function(r){var y=fcNum(r[S.yc]);if(isNaN(y))return;var k=String(r[gk]==null?'':r[gk])||'—',o=G[k]=G[k]||[];o.push(y)});var gks=Object.keys(G).sort();
+   h.push('<h2 style="margin-top:16px">'+T('Сводка по группам','Топтар бойынша жиынтық')+'</h2><label for=fcG>'+T('Группировать по','Топтау')+'</label><select id=fcG>'+gc.map(function(c){return'<option value="'+c.k+'"'+(c.k==gk?' selected':'')+'>'+esc(c.l)+'</option>'}).join('')+'</select><div class=scr><table><tr><th>'+esc(S.col(gk).l)+'</th><th>'+T('Наблюдений','Бақылау')+'</th><th>'+T('Среднее','Орташа')+'</th><th>'+T('Мин.','Мин.')+'</th><th>'+T('Макс.','Макс.')+'</th></tr>'
+    +gks.map(function(k){var a=G[k];return'<tr><td>'+esc(k)+'</td><td>'+a.length+'</td><td>'+fcFmt(fcMean(a))+'</td><td>'+fcFmt(Math.min.apply(null,a))+'</td><td>'+fcFmt(Math.max.apply(null,a))+'</td></tr>'}).join('')+'</table></div><p class=meta>'+T('Показатель: ','Көрсеткіш: ')+esc(S.col(S.yc).l)+'</p>')}
+  if(FCS.s!='c')h.push('<div class=row><button class=btn id=fcImp>'+T('Загрузить свой CSV','Өз CSV-іңді жүктеу')+'</button><button class=btn id=fcEx>'+T('Пример файла','Файл үлгісі')+'</button></div>');
+  h.push('</section>')}
+ el.innerHTML=h.join('');fcBind(S,P,M)}
+function fcBind(S,P,M){var re=function(){fcSave();renderFc()};
+ Array.prototype.forEach.call(document.querySelectorAll('[data-fcsrc]'),function(b){b.onclick=function(){if(FCS.s==b.dataset.fcsrc)return;FCS.s=b.dataset.fcsrc;FCS.fv={};FCS.sc='';FCS.g='';FCALL=false;re()}});
+ Array.prototype.forEach.call(document.querySelectorAll('[data-fcf]'),function(s){s.onchange=function(){FCS.fv[s.dataset.fcf]=s.value;FCALL=false;re()}});
+ Array.prototype.forEach.call(document.querySelectorAll('[data-fcs]'),function(b){b.onclick=function(){var k=b.dataset.fcs,cur=S.col(FCS.sc)?FCS.sc:S.tk||S.cols[0].k;if(cur==k)FCS.sd=FCS.sd==-1?1:-1;else{FCS.sc=k;FCS.sd=1}re();var nb=document.querySelector('[data-fcs="'+k+'"]');if(nb)nb.focus()}});
+ Array.prototype.forEach.call(document.querySelectorAll('[data-go2]'),function(b){b.onclick=function(){tab(b.dataset.go2)}});
+ if($('fcX'))$('fcX').onchange=function(){FCS.x=$('fcX').value;re()};if($('fcY'))$('fcY').onchange=function(){FCS.y=$('fcY').value;re()};
+ if($('fcXv'))$('fcXv').onchange=function(){FCS.xv=$('fcXv').value;re()};
+ if($('fcG'))$('fcG').onchange=function(){FCS.g=$('fcG').value;re()};
+ if($('fcAll'))$('fcAll').onclick=function(){FCALL=true;renderFc()};
+ if($('fcImp'))$('fcImp').onclick=function(){$('fcFile').click()};
+ if($('fcDel'))$('fcDel').onclick=function(){ask(T('Убрать загруженный файл с телефона?','Жүктелген файлды телефоннан алып тастау керек пе?'),T('Убрать','Алып тастау'),function(){obsSet(null);FCS.x=FCS.y=FCS.xv='';FCS.fv={};re()},true)};
+ if($('fcEx'))$('fcEx').onclick=function(){var r=[['Год','Урожайность, ц/га','Осадки май–июль, мм','Поле'],['2019','14,2','118','Северное'],['2020','11,8','86','Северное'],['2021','9,6','64','Северное'],['2022','16,1','142','Северное'],['2023','12,4','97','Северное'],['2024','17,3','151','Северное'],['2025','13,9','110','Северное'],['2026','15,2','126','Северное']];
+  download('alqap-primer-nablyudeniy.csv','﻿'+r.map(function(x){return x.map(csvCell).join(';')}).join('\r\n'),'text/csv;charset=utf-8')};
+ if($('fcFile'))$('fcFile').onchange=function(){var fl=$('fcFile').files[0];$('fcFile').value='';if(!fl)return;var rd0=new FileReader();rd0.onload=function(){var rows=csvParse(String(rd0.result||'')).filter(function(r){return r.some(function(c){return String(c).trim()!==''})});
+  if(rows.length<2){toast(T('В файле нет данных: нужна строка заголовков и хотя бы одна строка наблюдений.','Файлда дерек жоқ: тақырып жолы және кемінде бір бақылау жолы керек.'));return}
+  if(rows.length>5001){toast(T('Файл большой: загружены первые 5000 строк.','Файл үлкен: алғашқы 5000 жол жүктелді.'));rows=rows.slice(0,5001)}
+  var hd=rows[0].map(function(x){return String(x).trim()}),w=hd.length,body=rows.slice(1).map(function(r){var o=r.slice(0,w);while(o.length<w)o.push('');return o});
+  if(obsSet({name:fl.name,h:hd,r:body,at:today()})){FCS.s='c';FCS.x=FCS.y=FCS.xv=FCS.sc=FCS.g='';FCS.fv={};FCALL=false;re();toast(T('Загружено строк: ','Жүктелген жолдар: ')+body.length+'.')}};rd0.readAsText(fl)};
+ if($('fcCsv'))$('fcCsv').onclick=function(){var ex=M&&S.xc&&S.yc,h=S.cols.map(function(c){return c.l});if(ex)h.push(T('Прогноз по линии','Сызық бойынша болжам'));
+  var rows=S.R.map(function(r){var o=S.cols.map(function(c){var v=r[c.k];return typeof v=='number'?num(Math.round(v*100)/100):v});if(ex){var x=S.xk=='y'||S.xk=='d'?(fcTime(r[S.xc])||{}).t:fcNum(r[S.xc]);o.push(x==null||isNaN(x)?'':num(Math.round(fcPred(M.m,x)*100)/100))}return o});
+  download('alqap-nablyudeniya-'+today()+'.csv','﻿'+[h].concat(rows).map(function(r){return r.map(csvCell).join(';')}).join('\r\n'),'text/csv;charset=utf-8')}}
+
 /* Вкладки и навигация */
-var TABS={S:'diag',Y:'norms',I:'intv',Z:'calcs',H:'home',R:'risk',P:'past',F:'feed',D:'diary',L:'fld',G:'fieldp',K:'cal',C:'chk',W:'wd',X:'more',M:'menu'};
-var BAR=['H','D','L','K','M'],SUB='RPFCWXGZIYS';
-var TITLE={S:'Что с растением',Y:'Нормы агронома',I:'Интервью и гипотезы',Z:'Калькуляторы',H:'Сводка',R:'Риск урожая',P:'Пастбище',F:'Корма на зиму',D:'Дневник полей',L:'Поля',K:'План работ',C:'Проверка',W:'Защита растений',X:'Хозяйство и данные',M:'Ещё'};
-var TITLE_KK={S:'Өсімдікке не болды',Y:'Агроном нормалары',I:'Сұхбаттар мен болжамдар',Z:'Калькуляторлар',H:'Шолу',R:'Өнім тәуекелі',P:'Жайылым',F:'Қыстық азық',D:'Алқаптар күнделігі',L:'Алқаптар',K:'Жұмыс жоспары',C:'Тексеру',W:'Өсімдіктерді қорғау',X:'Шаруашылық және деректер',M:'Тағы'};
+var TABS={A:'fc',S:'diag',Y:'norms',I:'intv',Z:'calcs',H:'home',R:'risk',P:'past',F:'feed',D:'diary',L:'fld',G:'fieldp',K:'cal',C:'chk',W:'wd',X:'more',M:'menu'};
+var BAR=['H','D','L','K','M'],SUB='RPFCWXGZIYSA';
+var TITLE={A:'Прогноз и анализ',S:'Что с растением',Y:'Нормы агронома',I:'Интервью и гипотезы',Z:'Калькуляторы',H:'Сводка',R:'Риск урожая',P:'Пастбище',F:'Корма на зиму',D:'Дневник полей',L:'Поля',K:'План работ',C:'Проверка',W:'Защита растений',X:'Хозяйство и данные',M:'Ещё'};
+var TITLE_KK={A:'Болжам және талдау',S:'Өсімдікке не болды',Y:'Агроном нормалары',I:'Сұхбаттар мен болжамдар',Z:'Калькуляторлар',H:'Шолу',R:'Өнім тәуекелі',P:'Жайылым',F:'Қыстық азық',D:'Алқаптар күнделігі',L:'Алқаптар',K:'Жұмыс жоспары',C:'Тексеру',W:'Өсімдіктерді қорғау',X:'Шаруашылық және деректер',M:'Тағы'};
 var SHORT={H:'Сводка',D:'Дневник',L:'Поля',K:'План',M:'Ещё'},SHORT_KK={H:'Шолу',D:'Күнделік',L:'Алқаптар',K:'Жоспар',M:'Тағы'};
 var CUR='H',ORIG='M';
 var XSEC='mFarm',XT={mFarm:['Хозяйства','Шаруашылықтар'],mPilot:['Пилот: метрики и отзыв','Пилот: метрикалар мен пікір'],mSrc:['Источники правил','Ереже көздері'],mData:['Данные и офлайн','Деректер және офлайн'],mSub:['Субсидии и страхование','Субсидиялар және сақтандыру'],planP:['Тарифы','Тарифтер']};
@@ -2665,7 +2827,7 @@ function setTitle(){var t=CUR=='G'?CURF:CUR=='X'&&XT[XSEC]?XT[XSEC][LANG=='kk'?1
 function navUpd(){$('nav').classList.toggle('solid',window.scrollY>36)}
 window.addEventListener('scroll',navUpd,{passive:true});
 /* Отрисовка содержимого вкладки: при переходе и когда данные обновились из общей базы */
-function renderTab(k){if(k=='H')renderHome();if(k=='D')renderDiary();if(k=='C')calcC();if(k=='K')renderCal();if(k=='W'){renderLoc();renderWq()}if(k=='L')renderFields();if(k=='G')renderFieldPage();if(k=='M')renderMenu();if(k=='Z'){renderRoi();renderCalc();renderFert();renderGps()}if(k=='I')renderIv();if(k=='Y')renderNorms();if(k=='S'){renderDg();renderAiP()}if(k=='X'){renderFarm();renderMore();renderSub();planR(PM);PM=null}}
+function renderTab(k){if(k=='A')renderFc();if(k=='H')renderHome();if(k=='D')renderDiary();if(k=='C')calcC();if(k=='K')renderCal();if(k=='W'){renderLoc();renderWq()}if(k=='L')renderFields();if(k=='G')renderFieldPage();if(k=='M')renderMenu();if(k=='Z'){renderRoi();renderCalc();renderFert();renderGps()}if(k=='I')renderIv();if(k=='Y')renderNorms();if(k=='S'){renderDg();renderAiP()}if(k=='X'){renderFarm();renderMore();renderSub();planR(PM);PM=null}}
 function tab(k,sec){closeSheet();var toPlan=k=='T';if(toPlan)k='X';if(!TABS[k])k='H';var rd=PLAN=='free'&&'PFC'.indexOf(k)>=0;if(rd){PM='Эта функция («'+LOCK[k]+'») входит в тариф «Хозяйство».';k='X';toPlan=true}else if(!toPlan)PM=null;
  if(SUB.indexOf(k)>=0){if(BAR.indexOf(CUR)>=0)ORIG=CUR;if(k=='G'&&CUR!='G'&&BAR.indexOf(CUR)<0)ORIG='L'}
  CUR=k;Object.keys(TABS).forEach(function(x){var el=$(TABS[x]);el.classList.toggle('hidden',x!=k);if(x==k){el.classList.remove('page');void el.offsetWidth;el.classList.add('page')}});
@@ -3061,7 +3223,7 @@ function renderMenu(){var nb=$('mNew');if(nb)nb.onclick=function(){var t=$('mNew
 
 /* Поиск в «Ещё»: фермер пишет «саранча», «кредит», «сено» — и сразу видит нужный раздел. Ищет по названиям, подписям и словам-подсказкам, в том числе по главным вкладкам */
 (function(){var menu=$('menu');if(!menu)return;
- var KW={R:'урожай погода сев сроки осадки засуха прогноз риск жауын егіс',C:'ошибки проверка риски нарушения тексеру',W:'сорняк вредитель саранча клещ гербицид инсектицид порог опрыскивание арамшөп зиянкес шегіртке',S:'болезнь пятна ржавчина фото диагноз лист ауру дақ',
+ var KW={A:'прогноз регрессия тренд анализ график csv excel урожайность динамика вредители численность осадки точность болжам талдау',R:'урожай погода сев сроки осадки засуха прогноз риск жауын егіс',C:'ошибки проверка риски нарушения тексеру',W:'сорняк вредитель саранча клещ гербицид инсектицид порог опрыскивание арамшөп зиянкес шегіртке',S:'болезнь пятна ржавчина фото диагноз лист ауру дақ',
   Z:'калькулятор удобрение азот бак норма высева гектар gps площадь вес заморозки замерзнет мороз үсік есептегіш тыңайтқыш',Y:'норма урожайность возврат культуры севооборот',P:'пастбище скот коровы овцы лошади выпас жайылым мал',F:'корма сено солома силос зимовка азық шөп',
   rep:'отчет отчёт pdf печать есеп',bank:'банк кредит страховая займ лизинг несие сақтандыру',mSub:'субсидии страхование госпрограмма субсидия',mSrc:'источники закон приказ нормативы',mFarm:'хозяйство команда агроном общая база код синхронизация шаруашылық',
   planP:'тариф оплата цена подписка',mData:'резервная копия бэкап офлайн интернет перенос телефон ии данные',tour:'обучение помощь как пользоваться',demo:'пример демо',mPilot:'пилот метрики отзыв',I:'интервью гипотезы'};
