@@ -17,7 +17,7 @@ let fails = 0; const ok = (n, c, x) => { if (!c) fails++; console.log((c ? 'ok  
   await p.fill('#mSearch', 'саранча'); let v = await vis(); ok('«саранча» → «Защита растений»', v.length === 1 && v[0] === 'W', v);
   ok('пустые группы спрятаны', await p.evaluate(() => Array.from(document.querySelectorAll('#menu p.sh')).filter((h) => h.offsetParent && !h.classList.contains('hidden')).map((h) => h.textContent).every((t) => /Поле и урожай|Язык|Размер текста/.test(t))));
   await p.screenshot({ path: require('os').tmpdir() + '/shot_msearch.png' });
-  await p.fill('#mSearch', 'КРЕДИТ'); v = await vis(); ok('регистр не важен: «КРЕДИТ» → банк и центр заявок', v.slice().sort().join() === 'bank,mEco', v);
+  await p.fill('#mSearch', 'КРЕДИТ'); v = await vis(); ok('регистр не важен: «КРЕДИТ» → банк, центр заявок и урок о кредите', v.slice().sort().join() === 'bank,mEco,mSchool', v);
   await p.fill('#mSearch', 'сено'); v = await vis(); ok('«сено» → «Корма на зиму»', v.join() === 'F', v);
   await p.fill('#mSearch', 'удобрения'); v = await vis(); ok('по подписи: «удобрения» → калькуляторы', v.indexOf('Z') >= 0, v);
   ok('и вкладка «План работ» среди найденного', !!(await p.$('[data-mst="K"]')));
@@ -28,7 +28,7 @@ let fails = 0; const ok = (n, c, x) => { if (!c) fails++; console.log((c ? 'ok  
   await p.press('#mSearch', 'Enter'); ok('Enter открывает первый найденный', await p.evaluate(() => CUR === 'R'));
   await p.evaluate(() => tab('M')); await p.fill('#mSearch', ''); ok('пустой поиск — всё меню как было', (await vis()).length === all && !(await p.isVisible('#msNo')) && !(await p.isVisible('#mNewT')));
   await p.click('#lKk'); ok('по-казахски подсказка в поле', /шегіртке/.test(await p.getAttribute('#mSearch', 'placeholder')));
-  await p.fill('#mSearch', 'несие'); v = await vis(); ok('казахское слово «несие» → банк и центр заявок', v.slice().sort().join() === 'bank,mEco', v);
+  await p.fill('#mSearch', 'несие'); v = await vis(); ok('казахское слово «несие» → банк, центр заявок и урок о кредите', v.slice().sort().join() === 'bank,mEco,mSchool', v);
   await p.click('#lRu'); await p.fill('#mSearch', '');
   ok('ширина не больше телефона', await p.evaluate(() => document.documentElement.scrollWidth <= 361));
   ok('ошибок нет', errs.length === 0, errs);
